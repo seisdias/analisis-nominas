@@ -14,7 +14,7 @@ def test_two_native_pages_and_clean_initial_analysis(database):
     assert app.title[0].value == 'Análisis de Nóminas'
     assert not app.metric
     assert app.text_input(key='panel_period').value == ''
-    assert list(app.dataframe[0].value.columns) == ['Periodo', 'Empresa', 'Tipo', 'Bruto', 'Neto']
+    assert list(app.dataframe[0].value.columns) == ['Periodo', 'Empresa', 'Tipo', 'Bruto original']
     assert not app.code
 
 

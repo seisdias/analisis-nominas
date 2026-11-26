@@ -18,13 +18,14 @@ from src.concepts_view import render_concepts
 from src.coverage_view import CATEGORIES, REASONS, _details, render_coverage
 from src.document_explorer import format_amount, render_app
 from src.documentary_coverage import Availability, CoverageDocument
+from src.gross_breakdown import CATEGORIES as GROSS_CATEGORIES
+from src.gross_breakdown import LABELS, REFERENCE, SUBTOTAL, GrossSelection, project_gross
 from src.gui_presentation import (
     canonical_value_text,
     format_period,
     short_id,
 )
-from src.income_evolution import GROSS, INDEPENDENT, SERIES, visible_income
-from src.income_view import ANALYSIS_LABELS, income_chart, load_income, render_income
+from src.income_view import income_chart, load_income, render_income
 from src.payroll_timeline import Timeline, classified_timeline, reset_categories
 
 
@@ -199,45 +200,54 @@ def render_panel() -> None:
         st.info('No hay coincidencias con los filtros activos. Retira un filtro o usa «Restablecer filtros».')
         return
     timeline = context_timeline(snapshot, context, filters, config.withheld_document_ids)
-    income_rows: list[dict[str, Any]] = []
+    selection = GrossSelection([], {}, {}, {})
+    selected_series: tuple[str, ...] = ()
     st.subheader('Evolución de la retribución', help='Cada punto corresponde a un importe de una nómina. '
         'El desglose parcial no es el sueldo completo. Consulta la nómina para ver sus detalles.')
     try:
         income = load_income(config.database, [d.document for d in context.documents],
                              component_restrictions(timeline.table), timeline.points)
-        income_rows = income.rows
-        if income.rows:
-            selected_series = component_visibility({r['Componente'] for r in income.rows},
-                key='panel_series', options=SERIES, label='Series visibles',
-                format_func=ANALYSIS_LABELS.__getitem__, reset_label=None)
-            visible = visible_income(income.rows, selected_series)
+        gross = project_gross(income, [d.document for d in context.documents])
+        st.caption('Vista: Bruto')
+        selected_series = component_visibility(set(gross.available),
+            key='panel_series', options=GROSS_CATEGORIES, label='Mostrar conceptos',
+            reset_label=None)
+        selection = gross.select(selected_series)
+        if selection.rows:
+            visible = selection.rows
             bounds = period or (context.months[0], context.months[-1])
             dates = tuple(f'{year:04d}-{month:02d}-01' for year, month in bounds)
-            points: list[dict[str, Any]] = []
-            if visible:
-                chart_event = st.altair_chart(income_chart(visible, technical=False,
-                    period=(dates[0], dates[1])), width='stretch',
-                    key='panel_chart_' + selection_key + sha256(repr(selected_series).encode()).hexdigest(),
-                    on_select='rerun', selection_mode='nomina')
-                points = chart_event.get('selection', {}).get('nomina', [])
-            else:
-                st.info('Todas las series están ocultas. Activa alguna para ver la gráfica.')
+            chart_event = st.altair_chart(income_chart(visible, technical=False,
+                period=(dates[0], dates[1]), analysis_labels={name: name for name in LABELS}), width='stretch',
+                key='panel_chart_' + selection_key + sha256(repr(selected_series).encode()).hexdigest(),
+                on_select='rerun', selection_mode='nomina')
+            points = chart_event.get('selection', {}).get('nomina', [])
             if len(points) == 1 and points[0].get('Documento') in by_id:
                 _open_document(points[0]['Documento'])
         else:
             st.info('No hay importes disponibles para la gráfica en este periodo.')
     except InspectionError:
         st.error('No se pudo consultar la evolución retributiva. La tabla conserva los importes originales.')
-    st.subheader('Nóminas')
+    st.subheader('Nóminas y conceptos')
+    if selection.diagnostics:
+        st.info('No se puede calcular el subtotal de esta selección',
+                icon='ℹ️')
     rows = _economic_rows(snapshot, context)
-    for component in dict.fromkeys(r['Componente'] for r in income_rows if r['Componente'] not in (GROSS, INDEPENDENT)):
-        for identity, row in zip(by_id, rows, strict=True):
-            row[ANALYSIS_LABELS[component]] = '; '.join(r['Importe exacto'] for r in income_rows
-                if r['Documento'] == identity and r['Componente'] == component) or '—'
+    multiple_companies = len({d.company for d in context.documents}) > 1
+    for identity, row in zip(by_id, rows, strict=True):
+        original_gross = row.pop('Bruto')
+        row[REFERENCE] = selection.cells.get(identity, {}).get(REFERENCE, original_gross)
+        row.pop('Neto')
+        if not multiple_companies:
+            row.pop('Empresa')
+        for name in selected_series:
+            row[name] = selection.cells.get(identity, {}).get(name, '—')
+        if selection.subtotals:
+            row[SUBTOTAL] = selection.cells.get(identity, {}).get(SUBTOTAL, '—')
     st.caption('Ocultar una serie no elimina nóminas. Selecciona una fila para consultar la nómina.')
     event = st.dataframe(rows, hide_index=True, width='stretch', on_select='rerun',
         selection_mode='single-row', key='panel_table_' + selection_key,
-        column_config={name: st.column_config.TextColumn(alignment='right') for name in ('Bruto', 'Neto')})
+        column_config={name: st.column_config.TextColumn(alignment='right') for name in (REFERENCE, *selected_series, SUBTOTAL)})
     if event.selection.rows:
         _open_document(tuple(by_id)[event.selection.rows[0]])
     # Accessible alternative to row selection; labels never expose internal identities.

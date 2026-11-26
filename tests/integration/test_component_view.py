@@ -116,7 +116,7 @@ def test_panel_components_independent_of_categories_coverage_and_navigation(data
     before = database.read_bytes()
     app = page()
     assert len(app.multiselect) == 1
-    assert app.multiselect[0].label == 'Series visibles'
+    assert app.multiselect[0].label == 'Mostrar conceptos'
     assert len(app.get('vega_lite_chart')) == 1
     open_document(app, identity)
     app.checkbox(key='document_reports').check().run()

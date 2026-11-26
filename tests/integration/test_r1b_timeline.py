@@ -52,12 +52,13 @@ def test_selector_keeps_table_and_context_on_return(tmp_path, monkeypatch):
     assert 'facet' not in spec
     original = app.dataframe[0].value.copy()
     app.multiselect(key='panel_series').set_value([]).run()
-    assert app.dataframe[0].value.equals(original)
-    assert not app.get('vega_lite_chart')
-    assert any('series' in i.value.lower() for i in app.info)
-    app.multiselect(key='panel_series').set_value(['Bruto documental']).run()
+    assert app.dataframe[0].value[['Periodo', 'Empresa', 'Tipo', 'Bruto original']].equals(
+        original[['Periodo', 'Empresa', 'Tipo', 'Bruto original']])
+    assert len(app.get('vega_lite_chart')) == 1  # Gross reference is always visible.
+    app.multiselect(key='panel_series').set_value(['Salario base']).run()
     assert len(app.get('vega_lite_chart')) == 1
-    assert app.dataframe[0].value.equals(original)
+    assert app.dataframe[0].value[['Periodo', 'Empresa', 'Tipo', 'Bruto original']].equals(
+        original[['Periodo', 'Empresa', 'Tipo', 'Bruto original']])
     app.selectbox(key='panel_company').select('Empresa Uno').run()
     app.text_input(key='panel_period').set_value('06/2025 – 08/2025').run()
     assert set(app.dataframe[0].value['Periodo']) == {'06/2025', '07/2025'}
@@ -65,7 +66,7 @@ def test_selector_keeps_table_and_context_on_return(tmp_path, monkeypatch):
     open_document(app, identity)
     app.button(key='panel_back').click().run()
     app._page_hash = ''
-    assert app.multiselect(key='panel_series').value == ['Bruto documental']
+    assert app.multiselect(key='panel_series').value == ['Salario base']
     assert app.text_input(key='panel_period').value == '06/2025 – 08/2025'
     assert app.selectbox(key='panel_company').value == 'Empresa Uno'
     app.button(key='panel_reset').click().run()
@@ -89,4 +90,4 @@ def test_main_text_is_plain_and_table_follows_chart(tmp_path, monkeypatch):
     assert chart_index < table_index
     assert not any(e.type in ('expander', 'multiselect', 'selectbox')
                    for e in elements[chart_index+1:table_index])
-    assert list(app.dataframe[0].value.columns)[:5] == ['Periodo', 'Empresa', 'Tipo', 'Bruto', 'Neto']
+    assert list(app.dataframe[0].value.columns)[:4] == ['Periodo', 'Empresa', 'Tipo', 'Bruto original']
