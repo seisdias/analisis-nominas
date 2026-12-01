@@ -16,6 +16,7 @@ from src.economic_components import (
     component_rows,
     documentary_block,
     project_components,
+    scalar_extraction,
 )
 from src.gui_presentation import format_period
 from src.salary_evidence import SalaryEvidence, describe_salary
@@ -180,6 +181,14 @@ def project_income(
         source = sources.get(identity)
         selected = component_extraction(doc, source)
         if isinstance(selected, str):
+            scalar = scalar_extraction(doc, source)
+            if scalar is not None:
+                report = reconstruct(scalar)
+                if (report.earnings.status != Status.CONFLICT
+                        and report.period == doc.documentary_period):
+                    # Documentary scalars remain readable without a breakdown.
+                    # Do not populate compositions, bases or calculated series.
+                    extractions[identity] = scalar
             diagnostics.append(
                 {
                     "Documento": identity,

@@ -13,7 +13,7 @@ from src.document_concepts import (
     FactEvidence,
 )
 from src.gui_presentation import canonical_value_text, format_period
-from src.version_analysis import analytical_version
+from src.version_analysis import _verified, analytical_version
 
 CONTRACT = 'documentary-components/d2.3-b1-v1'
 # Exact documentary tuples, scoped to their original extractor. No label similarity,
@@ -109,6 +109,26 @@ def component_extraction(doc: AnalyticDocument, source: DocumentConcepts | None)
             or extraction.document_id != identity
             or len({c.occurrence.split('conceptos')[0] for c in extraction.concepts}) != 1):
         return 'Trazabilidad o vocabulario de conceptos no inequívoco'
+    return extraction
+
+
+def scalar_extraction(doc: AnalyticDocument, source: DocumentConcepts | None) -> ExtractionConcepts | None:
+    """Unique verified scalar source, without granting concept or sum eligibility.
+
+    This fallback never chooses between versions or alternative extractions.
+    Documents with concepts keep the existing B1/A.3 selection path.
+    """
+    if (source is None or source.document_id != doc.document_id
+            or len(doc.provenance) != 1 or len(source.extractions) != 1):
+        return None
+    provenance = doc.provenance[0]
+    extraction = source.extractions[0]
+    if (source.version_ids != (provenance.version_id,)
+            or extraction.document_id != doc.document_id
+            or extraction.version_id != provenance.version_id
+            or provenance.extraction_ids != (extraction.extraction_id,)
+            or extraction.concepts or not _verified(extraction)):
+        return None
     return extraction
 
 
