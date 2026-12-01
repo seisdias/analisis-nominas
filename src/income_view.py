@@ -66,11 +66,12 @@ ANALYSIS_LABELS = {
 
 
 def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
-                 period: tuple[str, str] | None = None) -> alt.Chart | alt.FacetChart:
+                 period: tuple[str, str] | None = None,
+                 analysis_labels: Mapping[str, str] | None = None) -> alt.Chart | alt.FacetChart:
     prepared = [
         dict(
             r,
-            Dato=DISPLAY[r["Componente"]],
+            Dato=DISPLAY.get(r["Componente"], r["Componente"]),
             Empresa=r["Empresa"] + " · " + r.get("Moneda canónica", "No acreditada"),
             Alcance="Parcial"
             if r["Componente"] == ORDINARY
@@ -83,11 +84,12 @@ def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
     selection = alt.selection_point(name="nomina", fields=["Documento"], on="click", toggle=False)
     labels = [DISPLAY[name] for name in SERIES]
     if not technical:
+        names = analysis_labels if analysis_labels is not None else ANALYSIS_LABELS
         prepared = [dict(Fecha=r['Fecha'], Empresa=r['Empresa'], Documento=r['Documento'],
                          Importe=r['Importe'], **{'Importe exacto': r['Importe exacto'],
-                         'Periodo': r['Periodo del documento'], 'Dato': ANALYSIS_LABELS[r['Componente']]})
+                         'Periodo': r['Periodo del documento'], 'Dato': names[r['Componente']]})
                     for r in sorted(rows, key=lambda r: r['Fecha'])]
-        labels = [ANALYSIS_LABELS[name] for name in SERIES]
+        labels = list(names.values())
     chart = (
         alt.Chart(alt.Data(values=prepared))
         .mark_point(size=90, filled=True)

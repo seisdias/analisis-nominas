@@ -46,12 +46,12 @@ y tiene prioridad. No se usa la base legacy como alternativa. La sección
 directorio documental y el resultado de la apertura en solo lectura. Las rutas
 se muestran únicamente en ese diagnóstico y no se registran en logs.
 
-## Uso de la interfaz (R.1b)
+## Uso de la interfaz (R.2a)
 
 La barra lateral ofrece exactamente dos páginas:
 
 - **Análisis** (inicio): filtros de **Empresa** y **Periodo**, botón **Restablecer
-  filtros**, gráfica **Evolución de la retribución** y tabla **Nóminas**.
+  filtros**, gráfica **Evolución de la retribución** y tabla **Nóminas y conceptos**.
   Periodo admite un año (`2015`), un mes (`09/2022`) o un intervalo
   (`03/2015 – 09/2015`); vacío muestra todo el histórico. Los filtros se aplican
   al confirmar el campo. Las opciones avanzadas incluyen documentos incompletos.
@@ -60,26 +60,37 @@ La barra lateral ofrece exactamente dos páginas:
   recuentos y huecos. **Informes y evidencia económica** permite consultar los
   informes anuales, sumas exploratorias y desgloses con el contexto de Análisis.
 
-La gráfica reutiliza la composición retributiva existente: bruto, partidas
-ordinarias identificadas (parciales) y conceptos disponibles. Son puntos, sin
-interpolación ni nuevos agregados. Se muestran en un único eje temporal: meses
-en ventanas cortas y años en las largas, con periodo exacto al inspeccionar un punto.
-El color distingue series y el símbolo distingue empresas. **Series visibles**
-permite ocultarlas sin eliminar nóminas ni componentes de la tabla.
-La tabla muestra periodo, empresa, tipo de
-nómina, bruto, neto y solo los componentes disponibles; varias partidas del mismo
-concepto se muestran separadas, sin sumarlas. Un dato desconocido se muestra como
-«—». Los euros son una convención de presentación, no una nueva acreditación de
-moneda. Las restricciones económicas y multiversión se conservan.
+En **Vista: Bruto**, **Mostrar conceptos** permite elegir las categorías disponibles:
+salario base, complementos, prorrata extras, pagas extra, variable, atrasos y ajustes,
+retribución en especie y otros devengos. Solo aparecen las que se pueden identificar
+con las clasificaciones existentes. No se deduce la retribución en especie a partir
+de ayudas o beneficios ambiguos. **Restablecer filtros** recupera la selección inicial.
+
+Una única gráfica muestra el **Bruto original** como referencia permanente, las
+categorías elegidas y el **Subtotal seleccionado** cuando se puede calcular.
+Son puntos independientes, sin interpolar meses ni sumar documentos. El eje muestra
+meses en ventanas cortas y años en las largas; cada punto indica el periodo exacto.
+El color distingue series y el símbolo distingue empresas.
+
+La tabla muestra periodo, empresa (si hay varias), tipo, bruto original, categorías
+seleccionadas y subtotal cuando está disponible. Ocultar una categoría oculta su
+columna, sin eliminar nóminas. Gráfica y tabla comparten los importes del desglose.
+Las categorías agrupan únicamente filas que los contratos existentes permiten sumar.
+Si falta una categoría o no se puede garantizar la suma, no se muestra subtotal;
+los importes individuales disponibles permanecen separados por punto y coma.
+Una selección vacía conserva el bruto original. Un dato desconocido aparece como «—».
+Las pagas independientes no se suman a sus propios componentes. Las diferencias
+respecto al bruto no se convierten en conceptos nuevos. Los euros mantienen el
+contrato de presentación existente, sin inferir moneda ni cambiar restricciones.
 
 Selecciona un punto de la gráfica, una fila o usa **Consultar nómina → Abrir nómina** para abrir la ficha
 en Documentos. **Volver a Análisis** conserva empresa y periodo. Los identificadores,
 hashes, estados técnicos y contadores documentales se consultan en Documentos.
 No se modifican SQLite ni PDF desde la interfaz.
 
-R.1 no incorpora normalización salarial, activación de conceptos que recalcule
-series, nuevos desgloses bruto/neto ni comparaciones retributivas (R.2), ni el
-popup normalizado (R.3). La implementación histórica se conserva sin página propia.
+R.2a no incorpora cálculo de neto, deducciones, IRPF, normalización de 12/14 pagas,
+comparaciones anuales ni el popup normalizado. Documentos conserva sus informes y
+las explicaciones técnicas. La aceptación visual final corresponde al usuario.
 
 Las secciones técnicas siguientes documentan contratos y entregas anteriores;
 sus referencias al antiguo panel o a Evolución histórica no son entradas de la

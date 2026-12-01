@@ -108,6 +108,7 @@ class IncomeProjection:
     compositions: dict[str, Reconstruction] = field(default_factory=dict)
     bases: tuple[MonthBasis, ...] = ()
     salary_evidence: dict[str, SalaryEvidence] = field(default_factory=dict)
+    breakdowns: dict[str, Reconstruction] = field(default_factory=dict)
 
 
 def visible_income(rows: Sequence[dict[str, Any]], selected: Sequence[str]) -> list[dict[str, Any]]:
@@ -128,6 +129,7 @@ def project_income(
     rows: list[dict[str, Any]] = []
     diagnostics = []
     compositions = {}
+    breakdowns = {}
     salary_evidence = {}
     bases = []
     counts = Counter(d.document_id for d in documents)
@@ -246,6 +248,7 @@ def project_income(
                 }
             )
             continue
+        breakdowns[identity] = r
         for row in component_rows(component_points):
             row["Componente"] = _LABELS.get(row["Componente"], row["Componente"])
             row["Cobertura"] = "Componente individual identificado; no salario completo"
@@ -413,4 +416,5 @@ def project_income(
         compositions,
         tuple(bases),
         salary_evidence,
+        breakdowns,
     )

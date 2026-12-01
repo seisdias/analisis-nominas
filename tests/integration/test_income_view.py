@@ -151,7 +151,7 @@ def test_native_panel_real_reader_filters_gap_and_navigation(tmp_path, monkeypat
     assert len(app.get('vega_lite_chart')) == 1
     table = app.dataframe[0].value
     assert set(table['Periodo']) == {'06/2025', '07/2025', '09/2025'}
-    assert 'Retribución ordinaria identificada (parcial)' in table
+    assert {'Salario base', 'Complementos', 'Subtotal seleccionado'} <= set(table.columns)
     identity = app.session_state["panel_valid_ids"][0]
     open_document(app, identity)
     assert any(h.value == 'Ficha documental' for h in app.subheader)

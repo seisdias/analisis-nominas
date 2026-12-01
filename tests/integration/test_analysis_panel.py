@@ -67,7 +67,7 @@ def test_intersection_unknown_invalid_empty_reset(database):
     assert app.text_input(key='panel_period').value == ''
     app.checkbox(key='panel_incomplete').check().run()
     assert len(app.dataframe[0].value) == 1
-    assert set(app.dataframe[0].value['Bruto']) == {'—'}
+    assert set(app.dataframe[0].value['Bruto original']) == {'—'}
     assert not app.exception
 
 
