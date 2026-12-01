@@ -7,6 +7,7 @@ from typing import Any
 
 import streamlit as st
 
+from src import net_breakdown as net_view
 from src.analysis_context import AnalysisContext, ContextFilters, build_context, parse_period
 from src.analytic_dataset import read_analytic_dataset
 from src.annual_view import render_annual
@@ -71,7 +72,8 @@ def _clear_document() -> None:
 def _reset() -> None:
     reset_categories('panel_categories')
     for key in ('panel_company', 'panel_period', 'panel_incomplete', 'panel_document', 'panel_average', 'panel_open',
-                'panel_series', 'panel_series_hidden'):
+                'panel_series', 'panel_series_hidden', 'panel_mode', 'panel_tax_unit',
+                'panel_deductions', 'panel_deductions_hidden'):
         st.session_state.pop(key, None)
 
 
@@ -202,24 +204,55 @@ def render_panel() -> None:
     timeline = context_timeline(snapshot, context, filters, config.withheld_document_ids)
     selection = GrossSelection([], {}, {}, {})
     selected_series: tuple[str, ...] = ()
+    columns: tuple[str, ...] = ()
+    incomplete_net = False
+    labels: tuple[str, ...] = LABELS
+    value_title = 'Importe (€)'
+    mode = st.segmented_control('Analizar', ('Bruto', 'Neto', 'IRPF'), default='Bruto',
+        required=True, key='panel_mode', persist_state='session')
+    if mode == 'Neto':
+        columns = (net_view.NET,)
     st.subheader('Evolución de la retribución', help='Cada punto corresponde a un importe de una nómina. '
         'El desglose parcial no es el sueldo completo. Consulta la nómina para ver sus detalles.')
     try:
         income = load_income(config.database, [d.document for d in context.documents],
                              component_restrictions(timeline.table), timeline.points)
-        gross = project_gross(income, [d.document for d in context.documents])
-        st.caption('Vista: Bruto')
-        selected_series = component_visibility(set(gross.available),
-            key='panel_series', options=GROSS_CATEGORIES, label='Mostrar conceptos',
-            reset_label=None)
-        selection = gross.select(selected_series)
+        if mode == 'Bruto':
+            gross = project_gross(income, [d.document for d in context.documents])
+            st.caption('Vista: Bruto')
+            selected_series = component_visibility(set(gross.available),
+                key='panel_series', options=GROSS_CATEGORIES, label='Mostrar conceptos',
+                reset_label=None)
+            selection = gross.select(selected_series)
+        else:
+            net = net_view.project_net(income, [d.document for d in context.documents], timeline.points)
+            labels = net_view.LABELS
+            if mode == 'Neto':
+                selected_series = component_visibility(set(net.available), key='panel_deductions',
+                    options=(net_view.GROSS_REFERENCE, *net_view.DEDUCTIONS),
+                    label='Mostrar conceptos', reset_label=None)
+                st.caption('Deducciones con su signo original: son descuentos o ajustes, no ingresos. '
+                    'El subtotal seleccionado no cambia el neto documental.')
+                selection = net.select(selected_series)
+                incomplete_net = bool(net.diagnostics)
+                columns = (*selected_series, net_view.NET,
+                    *((net_view.CALCULATED, net_view.DIFFERENCE) if net.calculated else ()),
+                    *((net_view.SUBTOTAL,) if selection.subtotals else ()))
+            else:
+                unit = st.segmented_control('IRPF', ('Importe retenido (€)', 'Tipo de retención (%)'),
+                    default='Importe retenido (€)', required=True, key='panel_tax_unit', persist_state='session')
+                percent = unit == 'Tipo de retención (%)'
+                value_title = 'Retención (%)' if percent else 'Importe (€)'
+                selection = GrossSelection(net.tax_rows(percent=percent), net.tax_cells(), {}, {})
+                columns = tuple(name for name in (net_view.BASE, net_view.RATE, net_view.IRPF)
+                    if any(row.get(name, '—') != '—' for row in selection.cells.values()))
         if selection.rows:
             visible = selection.rows
             bounds = period or (context.months[0], context.months[-1])
             dates = tuple(f'{year:04d}-{month:02d}-01' for year, month in bounds)
             chart_event = st.altair_chart(income_chart(visible, technical=False,
-                period=(dates[0], dates[1]), analysis_labels={name: name for name in LABELS}), width='stretch',
-                key='panel_chart_' + selection_key + sha256(repr(selected_series).encode()).hexdigest(),
+                period=(dates[0], dates[1]), analysis_labels={name: name for name in labels}, value_title=value_title), width='stretch',
+                key='panel_chart_' + selection_key + sha256(repr((mode, value_title, selected_series)).encode()).hexdigest(),
                 on_select='rerun', selection_mode='nomina')
             points = chart_event.get('selection', {}).get('nomina', [])
             if len(points) == 1 and points[0].get('Documento') in by_id:
@@ -232,22 +265,29 @@ def render_panel() -> None:
     if selection.diagnostics:
         st.info('No se puede calcular el subtotal de esta selección',
                 icon='ℹ️')
+    if incomplete_net:
+        st.info('Desglose incompleto')
     rows = _economic_rows(snapshot, context)
     multiple_companies = len({d.company for d in context.documents}) > 1
     for identity, row in zip(by_id, rows, strict=True):
         original_gross = row.pop('Bruto')
-        row[REFERENCE] = selection.cells.get(identity, {}).get(REFERENCE, original_gross)
-        row.pop('Neto')
+        original_net = row.pop('Neto')
         if not multiple_companies:
             row.pop('Empresa')
-        for name in selected_series:
-            row[name] = selection.cells.get(identity, {}).get(name, '—')
-        if selection.subtotals:
-            row[SUBTOTAL] = selection.cells.get(identity, {}).get(SUBTOTAL, '—')
+        if mode == 'Bruto':
+            row[REFERENCE] = selection.cells.get(identity, {}).get(REFERENCE, original_gross)
+            for name in selected_series:
+                row[name] = selection.cells.get(identity, {}).get(name, '—')
+            if selection.subtotals:
+                row[SUBTOTAL] = selection.cells.get(identity, {}).get(SUBTOTAL, '—')
+        else:
+            fallback = {net_view.NET: original_net, net_view.GROSS_REFERENCE: original_gross}
+            for name in columns:
+                row[name] = selection.cells.get(identity, {}).get(name, fallback.get(name, '—'))
     st.caption('Ocultar una serie no elimina nóminas. Selecciona una fila para consultar la nómina.')
     event = st.dataframe(rows, hide_index=True, width='stretch', on_select='rerun',
-        selection_mode='single-row', key='panel_table_' + selection_key,
-        column_config={name: st.column_config.TextColumn(alignment='right') for name in (REFERENCE, *selected_series, SUBTOTAL)})
+        selection_mode='single-row', key='panel_table_' + selection_key + str(mode),
+        column_config={name: st.column_config.TextColumn(alignment='right') for name in (REFERENCE, *selected_series, SUBTOTAL, *columns)})
     if event.selection.rows:
         _open_document(tuple(by_id)[event.selection.rows[0]])
     # Accessible alternative to row selection; labels never expose internal identities.
