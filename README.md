@@ -46,7 +46,7 @@ y tiene prioridad. No se usa la base legacy como alternativa. La sección
 directorio documental y el resultado de la apertura en solo lectura. Las rutas
 se muestran únicamente en ese diagnóstico y no se registran en logs.
 
-## Uso de la interfaz (R.2a)
+## Uso de la interfaz (R.2b)
 
 La barra lateral ofrece exactamente dos páginas:
 
@@ -60,7 +60,8 @@ La barra lateral ofrece exactamente dos páginas:
   recuentos y huecos. **Informes y evidencia económica** permite consultar los
   informes anuales, sumas exploratorias y desgloses con el contexto de Análisis.
 
-En **Vista: Bruto**, **Mostrar conceptos** permite elegir las categorías disponibles:
+El selector **Analizar: Bruto | Neto | IRPF** cambia el contenido de la misma
+gráfica y tabla. En **Bruto**, **Mostrar conceptos** permite elegir las categorías disponibles:
 salario base, complementos, prorrata extras, pagas extra, variable, atrasos y ajustes,
 retribución en especie y otros devengos. Solo aparecen las que se pueden identificar
 con las clasificaciones existentes. No se deduce la retribución en especie a partir
@@ -83,14 +84,39 @@ Las pagas independientes no se suman a sus propios componentes. Las diferencias
 respecto al bruto no se convierten en conceptos nuevos. Los euros mantienen el
 contrato de presentación existente, sin inferir moneda ni cambiar restricciones.
 
+En **Neto**, el neto documental permanece visible. Puedes mostrar el bruto original,
+IRPF, Seguridad Social, otras deducciones y ajustes de especie cuando están
+identificados. Seguridad Social reúne las cotizaciones compatibles sin duplicar
+sus totales; las filas combinadas de desempleo y formación no se descomponen por
+estimación. Las deducciones conservan su signo original. El **Subtotal de deducciones**
+suma solo los descuentos seleccionados que se pueden añadir; nunca sustituye al neto.
+
+El **Neto calculado** usa la reconciliación completa ya existente, independientemente
+de las series visibles. Solo aparece con filas identificadas, columnas conciliadas,
+moneda compatible y soporte del bruto y del neto en la misma versión autorizada.
+La diferencia con el neto original se muestra en la tabla, sin inventar una deducción.
+Cuando falta soporte se indica **Desglose incompleto** y se conservan los valores
+individuales disponibles. Los totales escalares sin participación demostrada se
+pueden consultar, pero no se incorporan a subtotales junto a sus componentes.
+
+En **IRPF**, elige **Importe retenido (€)** o **Tipo de retención (%)**. La escala
+cambia, sin mezclar euros y porcentajes. El porcentaje explícito de la nómina tiene
+prioridad; a falta de él se utiliza el de su fila de IRPF cuando es inequívoco.
+No se calcula un porcentaje sobre el bruto ni sobre bases de cotización. La tabla
+muestra base de retención, porcentaje e importe cuando constan, aunque una magnitud
+no esté seleccionada en la gráfica. El cero documentado se conserva y las ausencias
+aparecen como «—».
+
 Selecciona un punto de la gráfica, una fila o usa **Consultar nómina → Abrir nómina** para abrir la ficha
-en Documentos. **Volver a Análisis** conserva empresa y periodo. Los identificadores,
+en Documentos. **Volver a Análisis** conserva empresa, periodo, modo y selección. Los identificadores,
 hashes, estados técnicos y contadores documentales se consultan en Documentos.
 No se modifican SQLite ni PDF desde la interfaz.
 
-R.2a no incorpora cálculo de neto, deducciones, IRPF, normalización de 12/14 pagas,
-comparaciones anuales ni el popup normalizado. Documentos conserva sus informes y
-las explicaciones técnicas. La aceptación visual final corresponde al usuario.
+R.2b no reconstruye anticipos ni especie ambiguos, no cambia clasificaciones y no
+habilita reconciliaciones para formatos históricos sin contrato suficiente. INECO
+y EXCELTIC tienen ejemplos compatibles; ALTEN conserva importes individuales sin
+forzar una reconciliación. No incorpora normalización de 12/14 pagas, comparaciones
+anuales ni el popup R.3. La aceptación visual final corresponde al usuario.
 
 Las secciones técnicas siguientes documentan contratos y entregas anteriores;
 sus referencias al antiguo panel o a Evolución histórica no son entradas de la

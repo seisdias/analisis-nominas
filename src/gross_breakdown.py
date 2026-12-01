@@ -69,10 +69,13 @@ class GrossProjection:
     references: dict[str, dict[str, Any]]
     baskets: dict[str, dict[str, Basket]]
     contexts: dict[str, dict[str, Any]]
+    categories: tuple[str, ...] = CATEGORIES
+    reference_label: str = REFERENCE
+    subtotal_label: str = SUBTOTAL
 
     @property
     def available(self) -> tuple[str, ...]:
-        return tuple(c for c in CATEGORIES
+        return tuple(c for c in self.categories
                      if any(b.get(c) and b[c].amounts for b in self.baskets.values()))
 
     def select(self, selected: Sequence[str]) -> GrossSelection:
@@ -82,7 +85,7 @@ class GrossProjection:
         subtotals: dict[str, Decimal] = {}
         diagnostics: dict[str, str] = {}
         for identity, reference in self.contexts.items():
-            cells[identity] = {REFERENCE: self.references[identity]['Importe exacto']} if identity in self.references else {}
+            cells[identity] = {self.reference_label: self.references[identity]['Importe exacto']} if identity in self.references else {}
             baskets = self.baskets.get(identity, {})
             for name in selected:
                 basket = baskets.get(name)
@@ -96,8 +99,8 @@ class GrossProjection:
                        for name in selected):
                     amount = _sum([a for name in selected for a in baskets[name].amounts])
                     subtotals[identity] = amount
-                    cells[identity][SUBTOTAL] = ExactAmount(amount).display()
-                    rows.append(dict(reference, Componente=SUBTOTAL, Importe=float(amount),
+                    cells[identity][self.subtotal_label] = ExactAmount(amount).display()
+                    rows.append(dict(reference, Componente=self.subtotal_label, Importe=float(amount),
                                      **{'Importe exacto': ExactAmount(amount).display()}))
                 else:
                     diagnostics[identity] = '; '.join(

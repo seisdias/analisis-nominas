@@ -9,7 +9,7 @@ from typing import Any
 
 from src.analytic_dataset import AnalyticDocument, DocumentCategory
 from src.canonical.values import ValueState
-from src.document_concepts import DocumentConcepts
+from src.document_concepts import DocumentConcepts, ExtractionConcepts
 from src.economic_components import (
     ComponentPoint,
     component_extraction,
@@ -109,6 +109,7 @@ class IncomeProjection:
     bases: tuple[MonthBasis, ...] = ()
     salary_evidence: dict[str, SalaryEvidence] = field(default_factory=dict)
     breakdowns: dict[str, Reconstruction] = field(default_factory=dict)
+    extractions: dict[str, ExtractionConcepts] = field(default_factory=dict)
 
 
 def visible_income(rows: Sequence[dict[str, Any]], selected: Sequence[str]) -> list[dict[str, Any]]:
@@ -130,6 +131,7 @@ def project_income(
     diagnostics = []
     compositions = {}
     breakdowns = {}
+    extractions = {}
     salary_evidence = {}
     bases = []
     counts = Counter(d.document_id for d in documents)
@@ -249,6 +251,7 @@ def project_income(
             )
             continue
         breakdowns[identity] = r
+        extractions[identity] = e
         for row in component_rows(component_points):
             row["Componente"] = _LABELS.get(row["Componente"], row["Componente"])
             row["Cobertura"] = "Componente individual identificado; no salario completo"
@@ -417,4 +420,5 @@ def project_income(
         tuple(bases),
         salary_evidence,
         breakdowns,
+        extractions,
     )

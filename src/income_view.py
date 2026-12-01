@@ -67,7 +67,8 @@ ANALYSIS_LABELS = {
 
 def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
                  period: tuple[str, str] | None = None,
-                 analysis_labels: Mapping[str, str] | None = None) -> alt.Chart | alt.FacetChart:
+                 analysis_labels: Mapping[str, str] | None = None,
+                 value_title: str = 'Importe (€)') -> alt.Chart | alt.FacetChart:
     prepared = [
         dict(
             r,
@@ -140,7 +141,7 @@ def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
             axis=alt.Axis(format='%m/%Y' if months < 12 else '%Y',
                           tickCount='month' if months < 12 else 'year',
                           labelAngle=0, labelOverlap=True, grid=True)),
-        y=alt.Y('Importe:Q', title='Importe (€)', scale=alt.Scale(zero=False)),
+        y=alt.Y('Importe:Q', title=value_title, scale=alt.Scale(zero=False)),
         color=alt.Color('Dato:N', title='Serie',
             scale=alt.Scale(domain=labels, scheme='tableau10'),
             legend=alt.Legend(orient='bottom', direction='vertical', columns=2, labelLimit=360,
