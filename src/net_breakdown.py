@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from decimal import Decimal
 from typing import Any
 
@@ -105,6 +106,7 @@ class NetProjection:
     differences: dict[str, Decimal]
     diagnostics: dict[str, str]
     categories: dict[str, tuple[str, ...]]
+    deduction_totals: dict[str, Decimal] = dataclass_field(default_factory=dict)
 
     @property
     def available(self) -> tuple[str, ...]:
@@ -169,6 +171,7 @@ def project_net(
     differences: dict[str, Decimal] = {}
     diagnostics = {i: "Breakdown unavailable" for i in contexts}
     categories: dict[str, tuple[str, ...]] = {}
+    deduction_totals: dict[str, Decimal] = {}
     for identity, e in income.extractions.items():
         if identity not in docs:
             continue
@@ -203,6 +206,9 @@ def project_net(
         categories[identity] = tuple(known)
         supported = {f.fact.fact_id for f in deductions.participants}
         approved = deductions.status in (Status.RECONCILED, Status.DIFFERENCE)
+        if (approved and deductions.calculated is not None
+                and all(_money(f) is not None for f in deductions.participants)):
+            deduction_totals[identity] = deductions.calculated
         baskets[identity] = {}
         for label, parts in grouped.items():
             amounts = tuple(a for f in parts if (a := _money(f)) is not None)
@@ -276,4 +282,4 @@ def project_net(
                 else "Unclassified deduction or adjustment"
             )
     engine = GrossProjection(net, baskets, contexts, DEDUCTIONS, NET, SUBTOTAL)
-    return NetProjection(engine, gross, taxes, calculated, differences, diagnostics, categories)
+    return NetProjection(engine, gross, taxes, calculated, differences, diagnostics, categories, deduction_totals)

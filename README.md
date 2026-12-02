@@ -46,7 +46,7 @@ y tiene prioridad. No se usa la base legacy como alternativa. La sección
 directorio documental y el resultado de la apertura en solo lectura. Las rutas
 se muestran únicamente en ese diagnóstico y no se registran en logs.
 
-## Uso de la interfaz (R.2b)
+## Uso de la interfaz (R.3)
 
 La barra lateral ofrece exactamente dos páginas:
 
@@ -107,16 +107,30 @@ muestra base de retención, porcentaje e importe cuando constan, aunque una magn
 no esté seleccionada en la gráfica. El cero documentado se conserva y las ausencias
 aparecen como «—».
 
-Selecciona un punto de la gráfica, una fila o usa **Consultar nómina → Abrir nómina** para abrir la ficha
-en Documentos. **Volver a Análisis** conserva empresa, periodo, modo y selección. Los identificadores,
-hashes, estados técnicos y contadores documentales se consultan en Documentos.
-No se modifican SQLite ni PDF desde la interfaz.
+Selecciona una fila, un punto inequívoco de la gráfica o usa **Consultar nómina →
+Ver nómina**. Se abre una ficha ancha en un diálogo con los mismos apartados para
+todos los formatos: identificación, resumen de bruto/deducciones/neto, devengos,
+deducciones, conciliación y documento original. Los conceptos originales se
+consultan desplegando su categoría. Si faltan conceptos, se muestran los valores
+presentes sin reconstruir el resto ni convertir ausencias en cero.
 
-R.2b no reconstruye anticipos ni especie ambiguos, no cambia clasificaciones y no
-habilita reconciliaciones para formatos históricos sin contrato suficiente. INECO
-y EXCELTIC tienen ejemplos compatibles; ALTEN conserva importes individuales sin
-forzar una reconciliación. No incorpora normalización de 12/14 pagas, comparaciones
-anuales ni el popup R.3. La aceptación visual final corresponde al usuario.
+**Cerrar**, la X, Escape o pulsar fuera cierran la ficha conservando empresa,
+periodo, modo y categorías seleccionadas. **Ver detalle documental** abre la
+consulta técnica existente en Documentos; **Volver a Análisis** conserva el contexto.
+Los identificadores, hashes, versiones y diagnósticos siguen en Documentos.
+
+**Descargar PDF original** aparece solo si existe una ubicación registrada bajo
+`payroll_directory`, una versión inequívoca o autorizada, y el archivo coincide
+con su huella y tamaño registrados. No se buscan rutas alternativas ni se elige
+entre versiones ambiguas. Si no puede verificarse, la ficha explica la limitación
+y conserva el acceso al detalle documental. No incorpora un visor PDF ni publica
+los archivos originales.
+
+R.3 reutiliza las proyecciones de R.2a/R.2b. No reconstruye anticipos ni especie
+ambiguos, ni habilita reconciliaciones históricas sin soporte. Las nóminas con IRPF
+solo escalar conservan esos datos y dejan la suma de deducciones sin calcular.
+No se modifican SQLite, parsers, PDF ni configuración privada. No se inicia R.4
+ni R.5. La aceptación visual final corresponde al usuario.
 
 Las secciones técnicas siguientes documentan contratos y entregas anteriores;
 sus referencias al antiguo panel o a Evolución histórica no son entradas de la

@@ -63,6 +63,8 @@ def test_row_selection_opens_document_and_back_does_not_reopen(database):
     app.run()
     assert not app.exception
     assert app.session_state['panel_document'] == identity
+    assert any(h.value == 'Identificación' for h in app.subheader)
+    app.button(key='panel_document_details').click().run()
     assert any(h.value == 'Ficha documental' for h in app.subheader)
     app._page_hash = calc_hash('render_documents')
     app.button(key='panel_back').click().run()
@@ -81,7 +83,8 @@ def test_existing_document_selection_does_not_narrow_analysis(database):
     app.session_state['panel_document'] = app.session_state['panel_valid_ids'][0]
     app.run()
     assert len(app.dataframe[0].value) == 4
-    assert not app.metric and not app.code
+    assert [m.label for m in app.metric] == ['Bruto', 'Deducciones', 'Neto']
+    assert not app.code
 
 
 def test_main_chart_opens_selected_document(tmp_path, monkeypatch):
@@ -103,6 +106,8 @@ def test_main_chart_opens_selected_document(tmp_path, monkeypatch):
     app._run(states)
     assert not app.exception
     assert app.session_state['panel_document'] == identity
+    assert any(h.value == 'Identificación' for h in app.subheader)
+    app.button(key='panel_document_details').click().run()
     assert any(h.value == 'Ficha documental' for h in app.subheader)
 
 

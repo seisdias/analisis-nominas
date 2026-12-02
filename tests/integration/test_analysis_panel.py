@@ -14,6 +14,7 @@ def page():
 def open_document(app, identity):
     app.selectbox(key='panel_open').select(identity).run()
     app.button(key='panel_open_button').click().run(timeout=30)
+    app.button(key='panel_document_details').click().run(timeout=30)
     assert not app.exception
     from streamlit.util import calc_hash
     app._page_hash = calc_hash('render_documents')
