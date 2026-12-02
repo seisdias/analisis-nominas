@@ -128,3 +128,34 @@ def test_incomplete_payroll_preserves_visible_period_and_unknown_totals(database
     assert [m.value for m in app.metric] == ["—", "—", "—"]
     assert any(period in text.value for text in app.markdown)
     assert any("No se dispone de todos los conceptos" in message.value for message in app.info)
+
+
+@pytest.mark.parametrize("total, displayed, difference", [
+    (53000, "530,00", "-10,00"), (51000, "510,00", "+10,00"),
+])
+def test_discrepant_deductions_show_documented_total_and_signed_comparison(
+    tmp_path, monkeypatch, total, displayed, difference,
+):
+    from tests.unit.test_net_breakdown import net_fixture
+
+    e = net_fixture({"nomina.total_deducir": total})[1].extractions[0]
+    monkeypatch.setattr("tests.unit.test_salary_reconstruction.payroll", lambda: e)
+    path = tmp_path / "discrepancy.sqlite"
+    seed_ordinary(path)
+    monkeypatch.setenv("ANALISIS_NOMINAS_CANONICAL_DB", str(path))
+    app = page()
+    app.segmented_control(key="panel_mode").set_value("Neto").run()
+    before = app.dataframe[0].value.copy()
+    open_sheet(app, app.session_state["panel_valid_ids"][0])
+    assert app.metric[1].value == displayed
+    assert app.metric[0].value == before.iloc[0]["Bruto original"]
+    assert app.metric[2].value == before.iloc[0]["Neto documental"]
+    comparison = next(d.value for d in app.dataframe if "Conceptos identificados" in d.value)
+    assert comparison.iloc[0].to_dict() == {
+        "Conceptos identificados": "520,00", "Diferencia": difference,
+    }
+    assert any("conceptos identificados − deducciones documentadas" in c.value for c in app.caption)
+    assert any("No se dispone de todos los conceptos" in i.value for i in app.info)
+    assert len(app.get("vega_lite_chart")) == 1
+    app.button(key="panel_sheet_close").click().run()
+    assert app.dataframe[0].value.equals(before)

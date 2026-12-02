@@ -31,11 +31,12 @@ def test_totals_groups_and_bridge_match_existing_projections():
     ]
 
 
-def test_scalar_only_keeps_tax_and_leaves_deductions_unknown():
+def test_scalar_only_keeps_documented_total_without_enabling_a_sum():
     d, s, totals = scalar_fixture()
     sheet = detail(d, s, totals)
     assert not sheet.earnings and not sheet.bridge
-    assert sheet.deductions == "—"
+    assert sheet.deductions == "520,00"
+    assert not sheet.deduction_comparison
     assert sheet.discounts["Retención IRPF"] == "400,00"
     assert sheet.tax["Base de retención"] == "2.666,67"
 
@@ -115,3 +116,76 @@ def test_independent_extra_bonus_and_settlement_keep_their_own_totals():
         assert sheet.kind == CATEGORIES[category] and sheet.gross == "2.800,00 €"
         assert sheet.net == "2.280,00 €" and sheet.deductions == "—"
         assert not sheet.bridge and not sheet.earning_rows
+
+
+def test_documentary_deductions_are_not_replaced_by_identified_sum():
+    for total, expected, difference in (
+        (53000, "530,00", "-10,00"),
+        (51000, "510,00", "+10,00"),
+    ):
+        d, s, totals = net_fixture({"nomina.total_deducir": total})
+        sheet = detail(d, s, totals)
+        assert sheet.deductions == expected
+        assert sheet.deduction_comparison == {
+            "Conceptos identificados": "520,00",
+            "Diferencia": difference,
+        }
+        assert not sheet.bridge
+        income = project_income((d,), {d.document_id: s}, {}, totals)
+        projection = project_net(income, (d,), totals)
+        selected = projection.select(("Retención IRPF", "Seguridad Social"))
+        assert list(selected.subtotals.values()) == [500]
+        assert sheet.gross == "2.800,00 €" and sheet.net == "2.280,00 €"
+
+
+def test_matching_deductions_keep_simple_presentation():
+    assert detail(*net_fixture()).deduction_comparison == {}
+
+
+def test_missing_total_never_uses_concepts_as_documentary_total():
+    from src.canonical.values import ValueState
+    from tests.unit.test_breakdown_completeness import change
+
+    d, s, totals = net_fixture()
+    e = change(s.extractions[0], "total_deducir", None, state=ValueState.UNKNOWN)
+    sheet = detail(d, replace(s, extractions=(e,)), totals)
+    assert sheet.deductions == "—" and not sheet.deduction_comparison
+    assert sheet.discounts["Retención IRPF"] == "400,00"
+    assert not sheet.bridge
+
+
+def test_partial_concepts_keep_original_total_without_comparison():
+    from src.canonical.values import ValueState
+    from tests.unit.test_breakdown_completeness import change
+
+    d, s, totals = net_fixture()
+    e = s.extractions[0]
+    key = e.concepts[-1].get("importe").fact.fact_key
+    e = change(e, key, None, state=ValueState.UNKNOWN)
+    sheet = detail(d, replace(s, extractions=(e,)), totals)
+    assert sheet.deductions == "520,00"
+    assert not sheet.deduction_comparison and not sheet.bridge
+
+
+def test_documentary_zero_is_not_missing():
+    sheet = detail(*net_fixture({"nomina.total_deducir": 0}))
+    assert sheet.deductions == "0,00"
+    assert sheet.deduction_comparison["Diferencia"] == "+520,00"
+
+
+def test_ambiguous_documentary_total_is_not_chosen():
+    from src.canonical.serialization import canonical_sha256
+    from src.document_concepts import project_extraction
+    from tests.unit.test_document_concepts import fact
+
+    d, s, totals = net_fixture()
+    e = s.extractions[0]
+    facts = [f.fact for f in e.facts] + [fact("payload/total_deducir", 53000)]
+    e = project_extraction(
+        e.document_id, e.version_id, e.extraction_id, facts,
+        extractor_name=e.extractor_name, extractor_revision=e.extractor_revision,
+        content_hash=canonical_sha256({f.fact_key: f.value for f in facts}),
+    )
+    sheet = detail(d, replace(s, extractions=(e,)), totals)
+    assert sheet.deductions == "—" and not sheet.deduction_comparison
+    assert not sheet.bridge

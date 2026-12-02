@@ -107,6 +107,7 @@ class NetProjection:
     diagnostics: dict[str, str]
     categories: dict[str, tuple[str, ...]]
     deduction_totals: dict[str, Decimal] = dataclass_field(default_factory=dict)
+    deduction_comparisons: dict[str, tuple[Decimal, Decimal]] = dataclass_field(default_factory=dict)
 
     @property
     def available(self) -> tuple[str, ...]:
@@ -172,6 +173,7 @@ def project_net(
     diagnostics = {i: "Breakdown unavailable" for i in contexts}
     categories: dict[str, tuple[str, ...]] = {}
     deduction_totals: dict[str, Decimal] = {}
+    deduction_comparisons: dict[str, tuple[Decimal, Decimal]] = {}
     for identity, e in income.extractions.items():
         if identity not in docs:
             continue
@@ -206,9 +208,20 @@ def project_net(
         categories[identity] = tuple(known)
         supported = {f.fact.fact_id for f in deductions.participants}
         approved = deductions.status in (Status.RECONCILED, Status.DIFFERENCE)
-        if (approved and deductions.calculated is not None
-                and all(_money(f) is not None for f in deductions.participants)):
-            deduction_totals[identity] = deductions.calculated
+        # The authorized documentary target is independent of concept completeness.
+        if (total := _money(deductions.target)) is not None:
+            deduction_totals[identity] = total
+            if (
+                approved
+                and deductions.calculated is not None
+                and deductions.difference is not None
+                and deductions.difference != 0
+                and all(_money(f) is not None for f in deductions.participants)
+            ):
+                # Reuse the exact reconciliation result: identified minus documented.
+                deduction_comparisons[identity] = (
+                    deductions.calculated, deductions.difference,
+                )
         baskets[identity] = {}
         for label, parts in grouped.items():
             amounts = tuple(a for f in parts if (a := _money(f)) is not None)
@@ -282,4 +295,7 @@ def project_net(
                 else "Unclassified deduction or adjustment"
             )
     engine = GrossProjection(net, baskets, contexts, DEDUCTIONS, NET, SUBTOTAL)
-    return NetProjection(engine, gross, taxes, calculated, differences, diagnostics, categories, deduction_totals)
+    return NetProjection(
+        engine, gross, taxes, calculated, differences, diagnostics, categories,
+        deduction_totals, deduction_comparisons,
+    )

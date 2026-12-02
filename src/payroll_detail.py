@@ -43,6 +43,7 @@ class PayrollDetail:
     discount_rows: dict[str, list[dict[str, str]]]
     tax: dict[str, str]
     bridge: dict[str, str]
+    deduction_comparison: dict[str, str]
 
 
 def build_detail(
@@ -108,6 +109,13 @@ def build_detail(
         if identity in net.calculated
         else {}
     )
+    comparison = {}
+    if identity in net.deduction_comparisons:
+        identified, difference = net.deduction_comparisons[identity]
+        comparison = {
+            "Conceptos identificados": ExactAmount(identified).display(),
+            "Diferencia": ("+" if difference > 0 else "") + ExactAmount(difference).display(),
+        }
     return PayrollDetail(
         document.company_text or "No disponible",
         format_period(year, month),
@@ -124,6 +132,7 @@ def build_detail(
         discount_rows,
         tax,
         bridge,
+        comparison,
     )
 
 
@@ -205,6 +214,12 @@ def render_detail(detail: PayrollDetail, pdf: bytes | None) -> None:
     st.subheader("Devengos")
     _groups(detail.earnings, detail.earning_rows)
     st.subheader("Deducciones")
+    if detail.deduction_comparison:
+        st.dataframe([detail.deduction_comparison], hide_index=True)
+        st.caption(
+            "Diferencia = conceptos identificados − deducciones documentadas. "
+            "Un valor negativo indica que los conceptos suman menos; uno positivo, más."
+        )
     _groups(detail.discounts, detail.discount_rows)
     if detail.tax:
         st.dataframe([detail.tax], hide_index=True)
