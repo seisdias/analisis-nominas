@@ -13,7 +13,7 @@ from src.analytic_dataset import read_analytic_dataset
 from src.annual_view import render_annual
 from src.canonical.values import CanonicalValue, ValueState
 from src.canonical_inspection import InspectionError, open_inspector
-from src.cli_config import ConfigurationError, load_config
+from src.cli_config import Configuration, ConfigurationError, load_config
 from src.component_view import component_restrictions, component_visibility, render_components
 from src.concepts_view import render_concepts
 from src.coverage_view import CATEGORIES, REASONS, _details, render_coverage
@@ -26,7 +26,9 @@ from src.gui_presentation import (
     format_period,
     short_id,
 )
+from src.income_evolution import IncomeProjection
 from src.income_view import income_chart, load_income, render_income
+from src.payroll_detail import PayrollDetail, build_detail, render_detail, verified_pdf
 from src.payroll_timeline import Timeline, classified_timeline, reset_categories
 
 
@@ -162,7 +164,19 @@ def _economic_rows(snapshot: PanelSnapshot, context: AnalysisContext) -> list[di
 
 def _open_document(identity: str) -> None:
     st.session_state['panel_document'] = identity
-    st.switch_page(st.Page(render_documents))
+
+
+@st.dialog('Nómina', width='large', on_dismiss=_clear_document)
+def _payroll_dialog(record: CoverageDocument, detail: PayrollDetail,
+                    config: Configuration, version: str | None) -> None:
+    pdf = verified_pdf(config.database, config.payroll_directory, record.document, version,
+                       restricted=record.presentation_restricted)
+    render_detail(detail, pdf)
+    if st.button('Ver detalle documental', key='panel_document_details'):
+        st.switch_page(st.Page(render_documents))
+    if st.button('Cerrar', key='panel_sheet_close'):
+        _clear_document()
+        st.rerun()
 
 
 def render_panel() -> None:
@@ -202,6 +216,9 @@ def render_panel() -> None:
         st.info('No hay coincidencias con los filtros activos. Retira un filtro o usa «Restablecer filtros».')
         return
     timeline = context_timeline(snapshot, context, filters, config.withheld_document_ids)
+    income = IncomeProjection([], ())
+    gross = None
+    net = None
     selection = GrossSelection([], {}, {}, {})
     selected_series: tuple[str, ...] = ()
     columns: tuple[str, ...] = ()
@@ -255,8 +272,12 @@ def render_panel() -> None:
                 key='panel_chart_' + selection_key + sha256(repr((mode, value_title, selected_series)).encode()).hexdigest(),
                 on_select='rerun', selection_mode='nomina')
             points = chart_event.get('selection', {}).get('nomina', [])
-            if len(points) == 1 and points[0].get('Documento') in by_id:
-                _open_document(points[0]['Documento'])
+            identities = {p.get('Documento') for p in points if isinstance(p.get('Documento'), str)}
+            if points and len(identities) == 1 and all(isinstance(p.get('Documento'), str) and p['Documento'] in by_id for p in points):
+                _open_document(next(iter(identities)))
+            elif points:
+                _clear_document()
+                st.info('Selecciona una nómina en la tabla para abrir su ficha.')
         else:
             st.info('No hay importes disponibles para la gráfica en este periodo.')
     except InspectionError:
@@ -268,6 +289,7 @@ def render_panel() -> None:
     if incomplete_net:
         st.info('Desglose incompleto')
     rows = _economic_rows(snapshot, context)
+    originals = {identity: dict(row) for identity, row in zip(by_id, rows, strict=True)}
     multiple_companies = len({d.company for d in context.documents}) > 1
     for identity, row in zip(by_id, rows, strict=True):
         original_gross = row.pop('Bruto')
@@ -288,7 +310,7 @@ def render_panel() -> None:
     event = st.dataframe(rows, hide_index=True, width='stretch', on_select='rerun',
         selection_mode='single-row', key='panel_table_' + selection_key + str(mode),
         column_config={name: st.column_config.TextColumn(alignment='right') for name in (REFERENCE, *selected_series, SUBTOTAL, *columns)})
-    if event.selection.rows:
+    if len(event.selection.rows) == 1 and 0 <= event.selection.rows[0] < len(by_id):
         _open_document(tuple(by_id)[event.selection.rows[0]])
     # Accessible alternative to row selection; labels never expose internal identities.
     selected = st.selectbox('Consultar nómina', [None, *by_id],
@@ -296,8 +318,21 @@ def render_panel() -> None:
         f'{tuple(by_id).index(i) + 1}. {by_id[i].company or "Empresa desconocida"} · '
         f'{format_period(by_id[i].year, by_id[i].month)} · {CATEGORIES[by_id[i].document.category]}',
         key='panel_open', index=None, placeholder='Selecciona una nómina')
-    if selected and st.button('Abrir nómina', key='panel_open_button'):
+    if selected and st.button('Ver nómina', key='panel_open_button'):
         _open_document(selected)
+    opened_identity = st.session_state.get('panel_document')
+    if opened_identity in by_id:
+        documents = [d.document for d in context.documents]
+        gross = gross if gross is not None else project_gross(income, documents)
+        net = net if net is not None else net_view.project_net(income, documents, timeline.points)
+        record = by_id[opened_identity]
+        original = originals[opened_identity]
+        detail = build_detail(record.document, original['Bruto'], original['Neto'], income, gross, net)
+        detail = replace(detail, period=original['Periodo'])
+        extraction = income.extractions.get(opened_identity)
+        version = extraction.version_id if extraction else (
+            record.document.provenance[0].version_id if len(record.document.provenance) == 1 else None)
+        _payroll_dialog(record, detail, config, version)
 
 
 def render_documents() -> None:
