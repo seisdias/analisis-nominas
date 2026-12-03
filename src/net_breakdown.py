@@ -12,7 +12,7 @@ from src.breakdown_completeness import diagnose_breakdown
 from src.canonical.values import ExactDecimal, ValueState
 from src.document_concepts import ExtractionConcepts, FactEvidence
 from src.economic_classification import ClassifiedConcept, Function, Nature, classify_extraction
-from src.gross_breakdown import Basket, GrossProjection, GrossSelection
+from src.gross_breakdown import Basket, GrossProjection, GrossSelection, explicit_currency
 from src.income_evolution import GROSS, INDEPENDENT, IncomeProjection
 from src.salary_reconciliation import Status
 from src.salary_reconstruction import ExactAmount
@@ -230,7 +230,8 @@ def project_net(
                 and len(amounts) == len(parts)
                 and all(f and f.fact.fact_id in supported for f in parts)
             )
-            baskets[identity][label] = Basket(amounts, safe, deductions.reason)
+            baskets[identity][label] = Basket(amounts, safe, deductions.reason,
+                explicit_currency(tuple(f.fact.value if f else None for f in parts)))
         # Scalar references are fallbacks, not extra summands beside their children.
         for label, field in (
             (IRPF, "irpf_importe"),
@@ -238,9 +239,11 @@ def project_net(
             (OTHER, "otras_deducciones"),
         ):
             if label not in grouped or all(_amount(f) is None for f in grouped[label]):
-                if (a := _money(_scalar(e, field))) is not None:
+                scalar = _scalar(e, field)
+                if (a := _money(scalar)) is not None:
                     baskets[identity][label] = Basket(
-                        (a,), False, "Scalar participation not established"
+                        (a,), False, "Scalar participation not established",
+                        explicit_currency((scalar.fact.value if scalar else None,))
                     )
         values = {}
         explicit = _scalar(e, "irpf_porcentaje")

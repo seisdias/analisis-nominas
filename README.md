@@ -107,6 +107,19 @@ muestra base de retención, porcentaje e importe cuando constan, aunque una magn
 no esté seleccionada en la gráfica. El cero documentado se conserva y las ausencias
 aparecen como «—».
 
+La banda **Media por nómina disponible** utiliza los mismos filtros y conceptos.
+En Bruto y Neto muestra la media del original, la del subtotal seleccionado y su
+número de nóminas; cada media indica su propio denominador. En IRPF cambia entre
+importe y porcentaje. **Medias de conceptos seleccionados** detalla cada categoría
+sin añadir otra tabla. Se divide la suma exacta de importes válidos entre el número
+de nóminas que los aportan: los ceros cuentan y las ausencias no. Las pagas y bonus
+independientes cuentan como documentos distintos, nunca como meses recurrentes.
+Las medias monetarias requieren moneda EUR explícita en los valores originales;
+el símbolo de presentación y una suma válida dentro de una nómina no acreditan
+comparabilidad entre nóminas. Cuando falta ese soporte aparece «—», aunque la tabla
+conserve importes individuales. No se anualiza ni se calcula una media ponderada
+del tipo IRPF.
+
 Selecciona una fila, un punto inequívoco de la gráfica o usa **Consultar nómina →
 Ver nómina**. Se abre una ficha ancha en un diálogo con los mismos apartados para
 todos los formatos: identificación, resumen de bruto/deducciones/neto, devengos,

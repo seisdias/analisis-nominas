@@ -19,8 +19,16 @@ from src.concepts_view import render_concepts
 from src.coverage_view import CATEGORIES, REASONS, _details, render_coverage
 from src.document_explorer import format_amount, render_app
 from src.documentary_coverage import Availability, CoverageDocument
+from src.economic_averages import available_mean, category_means, reference_mean, selected_mean
 from src.gross_breakdown import CATEGORIES as GROSS_CATEGORIES
-from src.gross_breakdown import LABELS, REFERENCE, SUBTOTAL, GrossSelection, project_gross
+from src.gross_breakdown import (
+    LABELS,
+    REFERENCE,
+    SUBTOTAL,
+    GrossProjection,
+    GrossSelection,
+    project_gross,
+)
 from src.gui_presentation import (
     canonical_value_text,
     format_period,
@@ -30,6 +38,7 @@ from src.income_evolution import IncomeProjection
 from src.income_view import income_chart, load_income, render_income
 from src.payroll_detail import PayrollDetail, build_detail, render_detail, verified_pdf
 from src.payroll_timeline import Timeline, classified_timeline, reset_categories
+from src.salary_reconstruction import ExactAmount
 
 
 @dataclass(frozen=True)
@@ -179,6 +188,51 @@ def _payroll_dialog(record: CoverageDocument, detail: PayrollDetail,
         st.rerun()
 
 
+def _average_band(
+    snapshot: PanelSnapshot, count: int, mode: str, gross: GrossProjection | None,
+    net: net_view.NetProjection | None, selected: tuple[str, ...], selection: GrossSelection,
+    *, percent: bool = False,
+) -> None:
+    engine = gross if mode == 'Bruto' else net.engine if net else None
+    if engine is None:
+        return
+    names = tuple(name for name in selected if name in engine.categories)
+    components = category_means(engine, names)
+    if mode == 'IRPF':
+        assert net is not None
+        primary = (available_mean(values.get(net_view.RATE) for values in net.taxes.values())
+                   if percent else category_means(engine, (net_view.IRPF,))[net_view.IRPF])
+        label = 'IRPF medio (%)' if percent else 'IRPF medio (€)'
+        count_label = 'Nóminas con IRPF comparable'
+    else:
+        field = 'gross' if mode == 'Bruto' else 'net'
+        primary = reference_mean(snapshot.documents, engine.references, field)
+        label = 'Bruto medio' if mode == 'Bruto' else 'Neto medio'
+        count_label = 'Nóminas con ' + ('bruto' if mode == 'Bruto' else 'neto') + ' comparable'
+    def display(value: ExactAmount | None) -> str:
+        return value.display() + (' %' if percent else ' €') if value else '—'
+    def denominator(value: ExactAmount | None) -> str:
+        return f'{value.divisor if value else 0} de {count} nóminas filtradas'
+    st.caption('Media por nómina disponible · Cada media utiliza solo los importes comparables; '
+               'no equivale a una media mensual ni representa necesariamente todo el periodo.')
+    with st.container(horizontal=True):
+        with st.container():
+            st.metric(label, display(primary))
+            st.caption(denominator(primary))
+        if mode != 'IRPF':
+            subtotal = selected_mean(engine, names, selection)
+            with st.container():
+                st.metric('Conceptos seleccionados · media' if mode == 'Bruto' else 'Deducciones seleccionadas · media', display(subtotal))
+                st.caption(denominator(subtotal))
+        st.metric(count_label, primary.divisor if primary else 0,
+            help='Suma de los importes disponibles dividida entre el número de nóminas indicado. '
+                 'Las ausencias no cuentan como cero. Sin importes comparables se muestra —.')
+    if components and mode != 'IRPF':
+        with st.expander('Medias de conceptos seleccionados'):
+            for name, value in components.items():
+                st.caption(f'{name}: {display(value)} · {denominator(value)}')
+
+
 def render_panel() -> None:
     st.title('Análisis de Nóminas')
     st.caption('Evolución y composición de tu retribución')
@@ -229,6 +283,7 @@ def render_panel() -> None:
         required=True, key='panel_mode', persist_state='session')
     if mode == 'Neto':
         columns = (net_view.NET,)
+    average_band = st.container()
     st.subheader('Evolución de la retribución', help='Cada punto corresponde a un importe de una nómina. '
         'El desglose parcial no es el sueldo completo. Consulta la nómina para ver sus detalles.')
     try:
@@ -263,6 +318,10 @@ def render_panel() -> None:
                 selection = GrossSelection(net.tax_rows(percent=percent), net.tax_cells(), {}, {})
                 columns = tuple(name for name in (net_view.BASE, net_view.RATE, net_view.IRPF)
                     if any(row.get(name, '—') != '—' for row in selection.cells.values()))
+        with average_band:
+            _average_band(snapshot, len(context.documents), str(mode), gross, net,
+                          selected_series, selection,
+                          percent=mode == 'IRPF' and value_title == 'Retención (%)')
         if selection.rows:
             visible = selection.rows
             bounds = period or (context.months[0], context.months[-1])
