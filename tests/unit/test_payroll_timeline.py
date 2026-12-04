@@ -51,9 +51,9 @@ def test_currency_null_states_and_company_isolation():
             record(doc='c', month=2, status='not_certified'),
             record(doc='d', month=3, status='no_observation'), record(doc='e', month=4, company=None)]
     result = prepare_timeline(rows, years=(2006, 2025))
-    assert len(result.points) == 1
+    assert len(result.points) == 2
     assert len(result.table) == 5
-    assert any('Inconsistencia' in r['Importe'] for r in result.table)
+    assert all(p['Importe'] == 1234.56 for p in result.points)
     assert prepare_timeline([record(currency=CurrencyCode('EUR'))], years=(2006, 2025)).points
     assert prepare_timeline([], years=(2006, 2006)).table == []
 
@@ -97,7 +97,7 @@ def test_companies_currencies_and_incomplete_periods_are_not_combined():
     assert averages(rows) == []
     rows = year_records()
     rows[10]['value']['currency'] = CurrencyCode('USD')
-    assert [r['Serie'] for r in averages(rows)] == ['Neto · Media móvil de 12 meses']
+    assert len(averages(rows)) == 2
     assert averages(year_records() + [record(doc='unknown', month=None)]) == []
 
 

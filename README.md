@@ -114,11 +114,11 @@ importe y porcentaje. **Medias de conceptos seleccionados** detalla cada categor
 sin añadir otra tabla. Se divide la suma exacta de importes válidos entre el número
 de nóminas que los aportan: los ceros cuentan y las ausencias no. Las pagas y bonus
 independientes cuentan como documentos distintos, nunca como meses recurrentes.
-Las medias monetarias requieren moneda EUR explícita en los valores originales;
-el símbolo de presentación y una suma válida dentro de una nómina no acreditan
-comparabilidad entre nóminas. Cuando falta ese soporte aparece «—», aunque la tabla
-conserve importes individuales. No se anualiza ni se calcula una media ponderada
-del tipo IRPF.
+La política funcional interpreta todos los importes monetarios en EUR, incluso
+si el origen no indica moneda o contiene otra etiqueta. No convierte números ni
+modifica datos originales. La ausencia de importe sigue siendo ausencia y no cero;
+las restricciones de identidad, versión, completitud y aditividad siguen vigentes.
+Los porcentajes se promedian separadamente, sin ponderación. No se anualiza.
 
 Selecciona una fila, un punto inequívoco de la gráfica o usa **Consultar nómina →
 Ver nómina**. Se abre una ficha ancha en un diálogo con los mismos apartados para

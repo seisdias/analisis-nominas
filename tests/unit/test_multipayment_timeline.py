@@ -88,7 +88,7 @@ def test_existing_value_and_context_guards_retained(change):
     else:
         rows[0]['month'] = None
     result = plot(rows, [documented('a', C.ORDINARY), documented('b', C.EXTRA)])
-    assert not any(p['Documento'] == 'a' for p in result.points)
+    assert any(p['Documento'] == 'a' for p in result.points) == (change == 'currency')
 
 
 def test_category_filter_does_not_hide_multipayment_or_ambiguity():

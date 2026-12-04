@@ -95,6 +95,9 @@ def test_scalar_values_are_never_inferred_or_converted(case):
     if case == "zero":
         assert [r["Importe"] for r in p.tax_rows(percent=False)] == [0]
         assert [r["Importe"] for r in p.tax_rows(percent=True)] == [0]
+    elif case == "foreign":
+        assert [r["Importe"] for r in p.tax_rows(percent=False)] == [400]
+        assert BASE in p.tax_cells()[d.document_id]
     else:
         assert not p.tax_rows(percent=False)
         assert BASE not in p.tax_cells().get(d.document_id, {})

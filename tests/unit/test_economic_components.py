@@ -107,7 +107,10 @@ def test_document_guards(change):
     else:
         source=replace(source,version_ids=('other',))
     result=run(doc,source,blocked)
-    assert not result.points and result.omitted
+    if change == "currency":
+        assert result.points and result.points[0].amount.fact.value.currency == CurrencyCode("USD")
+    else:
+        assert not result.points and result.omitted
 
 
 def test_scalar_prorrata_is_never_a_component():

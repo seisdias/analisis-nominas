@@ -178,7 +178,10 @@ def test_additional_uncertainty_is_not_a_numeric_residue(case):
             ),
         )
         e = replace(e, facts=tuple(replacement if f == target else f for f in e.facts))
-    assert reconcile(e, c)[2].difference is None
+    if case in ("unknown_unit", "mixed_currency"):
+        assert reconcile(e, c)[2].difference == 0
+    else:
+        assert reconcile(e, c)[2].difference is None
 
 
 def test_independent_versions_and_extractions_never_share_totals():

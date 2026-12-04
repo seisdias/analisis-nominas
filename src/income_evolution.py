@@ -228,7 +228,6 @@ def project_income(
                 and part.amount is not None
                 and amount
                 and amount.fact.fact_id not in represented
-                and (amount.fact.value.currency is None or amount.fact.value.currency.code == "EUR")
             ):
                 component_points.append(
                     ComponentPoint(
@@ -243,22 +242,6 @@ def project_income(
                     )
                 )
                 represented.add(amount.fact.fact_id)
-        explicit_currencies = {
-            f.fact.value.currency.code if f.fact.value.currency else None
-            for p in r.parts
-            if (f := p.source.source.get("importe")) is not None
-            and f.fact.value.state == ValueState.PRESENT
-        }
-        incompatible = any(c not in (None, "EUR") for c in explicit_currencies)
-        if incompatible:
-            diagnostics.append(
-                {
-                    "Documento": identity,
-                    "Explicación": "Sin explicación suficiente",
-                    "Limitación": "Divisa explícita incompatible; no se convierte a EUR",
-                }
-            )
-            continue
         breakdowns[identity] = r
         extractions[identity] = e
         for row in component_rows(component_points):

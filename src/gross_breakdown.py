@@ -9,13 +9,14 @@ from decimal import Decimal
 from typing import Any
 
 from src.analytic_dataset import AnalyticDocument
-from src.canonical.values import CanonicalValue, ExactDecimal, ValueState
+from src.canonical.values import ExactDecimal, ValueState
 from src.economic_classification import Function
 from src.income_evolution import (
     GROSS,
     INDEPENDENT,
     IncomeProjection,
 )
+from src.monetary_policy import available_currency
 from src.salary_reconciliation import Status
 from src.salary_reconstruction import ExactAmount, Part
 
@@ -49,21 +50,13 @@ def _sum(values: Sequence[Decimal]) -> Decimal:
     return Decimal((int(total < 0), tuple(map(int, str(abs(total)))), exponent))
 
 
-def explicit_currency(values: Sequence[CanonicalValue | None]) -> str | None:
-    """Carry source units; a presentation symbol or local sum is not currency evidence."""
-    if any(value is None or value.state != ValueState.PRESENT
-           or not isinstance(value.value, ExactDecimal) for value in values):
-        return None
-    units = {value.currency.code if value and value.currency else None for value in values}
-    return next(iter(units)) if len(units) == 1 else None
-
-
 @dataclass(frozen=True)
 class Basket:
     amounts: tuple[Decimal, ...]
     additive: bool
     reason: str = ''
     currency: str | None = None
+    complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -149,7 +142,7 @@ def project_gross(income: IncomeProjection,
             if isinstance(value, ExactDecimal):
                 amount = Decimal((int(value.coefficient < 0),
                                   tuple(map(int, str(abs(value.coefficient)))), -value.scale))
-                baskets[identity] = {CATEGORIES[3]: Basket((amount,), True, currency=explicit_currency((gross,)))}
+                baskets[identity] = {CATEGORIES[3]: Basket((amount,), True, currency=available_currency((gross,)))}
             continue
         if not report:
             continue
@@ -170,7 +163,8 @@ def project_gross(income: IncomeProjection,
                 and f.fact.fact_id in participant_ids for p in parts)
             baskets[identity][name] = Basket(tuple(p.amount for p in parts if p.amount is not None),
                                              safe, '' if safe else report.earnings.reason,
-                                             explicit_currency(tuple(
+                                             available_currency(tuple(
                                                  f.fact.value if (f := p.source.source.get('importe')) else None
-                                                 for p in parts)))
+                                                 for p in parts)),
+                                             complete=all(p.amount is not None for p in parts))
     return GrossProjection(references, baskets, contexts)

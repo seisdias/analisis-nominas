@@ -3,8 +3,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
-from src.canonical.values import CurrencyCode, ExactDecimal
+from src.canonical.values import ExactDecimal
 from src.gross_breakdown import GrossProjection, GrossSelection, _sum
+from src.monetary_policy import analysis_currency
 from src.salary_reconstruction import ExactAmount
 
 
@@ -20,9 +21,9 @@ def reference_mean(
     values = []
     for identity in references:
         value = documents.get(identity, {}).get(field, {})
-        amount, currency = value.get('amount'), value.get('currency')
+        amount = value.get('amount')
         if (value.get('status') == 'certified' and isinstance(amount, ExactDecimal)
-                and isinstance(currency, CurrencyCode) and currency.code == 'EUR'):
+                and analysis_currency(value.get('currency')) == 'EUR'):
             values.append(amount.to_decimal())
     return available_mean(values)
 
@@ -35,7 +36,7 @@ def category_means(
             _sum(basket.amounts)
             for baskets in projection.baskets.values()
             if (basket := baskets.get(name)) is not None
-            and basket.currency == 'EUR' and basket.amounts
+            and analysis_currency(basket.currency) == 'EUR' and basket.complete and basket.amounts
             and (basket.additive or len(basket.amounts) == 1)
         )
         for name in dict.fromkeys(selected)
@@ -45,11 +46,11 @@ def category_means(
 def selected_mean(
     projection: GrossProjection, selected: Sequence[str], selection: GrossSelection,
 ) -> ExactAmount | None:
-    # Within-document additivity does not establish a shared currency across documents.
+    # Reuse existing valid subtotals; the EUR policy does not grant additivity.
     return available_mean(
         amount for identity, amount in selection.subtotals.items()
         if selected and all(
             (basket := projection.baskets.get(identity, {}).get(name)) is not None
-            and basket.currency == 'EUR' for name in selected
+            and basket.complete for name in selected
         )
     )

@@ -8,9 +8,10 @@ import streamlit as st
 from src.canonical_inspection import InspectionError, open_inspector
 from src.cli_config import ConfigurationError, load_config
 from src.gui_presentation import format_period, short_id
+from src.monetary_policy import CURRENCY
 
 # Application scope only; never persisted as documentary currency.
-PRESENTATION_CURRENCY = 'EUR'
+PRESENTATION_CURRENCY = CURRENCY
 PRESENTATION_SYMBOL = '€'
 
 STATUS_LABELS = {
@@ -30,9 +31,6 @@ def format_amount(value: dict[str, Any]) -> str:
     amount = value.get('amount')
     if amount is None:
         return 'Importe ausente'
-    currency = value.get('currency')
-    if currency is not None and currency.code != PRESENTATION_CURRENCY:
-        return f'Inconsistencia de divisa: {currency.code} (ámbito {PRESENTATION_CURRENCY})'
     # At least two decimals, retaining all additional certified decimal places.
     number = format(amount.to_decimal(), f',.{max(2, amount.scale)}f')
     number = number.translate(str.maketrans(',.', '.,'))
@@ -137,15 +135,6 @@ def render_app(*, show_title: bool = True) -> None:
                   help='Documentos con ambos valores inequívocamente certificados. '
                        'No implica que se puedan sumar ni certifica su divisa.')
 
-    currencies = sorted({value['currency'].code for row in rows
-                         for value in (row['gross'], row['net'])
-                         if value.get('currency') is not None
-                         and value['currency'].code != PRESENTATION_CURRENCY})
-    if currencies:
-        st.warning('Inconsistencia de divisa: ' + ', '.join(currencies)
-                   + f'. El ámbito de la aplicación es {PRESENTATION_CURRENCY}; '
-                   'estos importes no se convierten ni se presentan como euros.')
-
     st.subheader('Documentos')
     if not rows:
         st.info('No hay documentos para los filtros seleccionados.')
@@ -193,8 +182,8 @@ def render_app(*, show_title: bool = True) -> None:
                  'Ambiguo: varias observaciones, sin elegir una. '
                  'No certificado: el valor no supera la certificación existente.')
         st.write(f'Ámbito {PRESENTATION_CURRENCY}: los valores certificados sin moneda registrada '
-                 'se presentan en euros, sin modificar la evidencia. Una divisa distinta genera '
-                 'una advertencia. Certificar un valor no implica que se pueda sumar.')
+                 'y con otras etiquetas se interpretan en euros, sin convertir sus valores ni modificar '
+                 'la evidencia. Certificar un valor no implica que se pueda sumar.')
         if companies['unassigned_documents']:
             st.caption('Hay documentos con empresa ausente o ambigua, accesibles en '
                        '«Todas las empresas». Los filtros requieren campos concordantes.')

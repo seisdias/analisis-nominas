@@ -197,7 +197,7 @@ def test_uncertified_candidates_never_displayed(status):
 @pytest.mark.parametrize('amount,currency,expected', [
     (ExactDecimal(0, 0), CurrencyCode('EUR'), '0,00 €'),
     (ExactDecimal(-123456, 2), CurrencyCode('USD'),
-     'Inconsistencia de divisa: USD (ámbito EUR)'),
+     '-1.234,56 €'),
     (ExactDecimal(-123456, 2), None, '-1.234,56 €'),
     (ExactDecimal(1234567, 3), CurrencyCode('EUR'), '1.234,567 €'),
     (ExactDecimal(123456, 2), None, '1.234,56 €'),
@@ -226,8 +226,7 @@ def test_currency_scope_in_screen_preserves_evidence(database, monkeypatch, curr
     app = screen()
     table = app.dataframe[0].value
     certified = table[table['Certificación de valores'] == 'Bruto: Certificado · Neto: Certificado']
-    expected = ('Inconsistencia de divisa: USD (ámbito EUR)'
-                if currency == CurrencyCode('USD') else '1.234,56 €')
+    expected = '1.234,56 €'
     assert list(certified['Bruto']) == list(certified['Neto']) == [expected]
     assert 'Sin observación' in set(table['Bruto'])
     assert 'Ambiguo' in set(table['Bruto'])

@@ -1,4 +1,6 @@
 """Dynamic means share the existing Analysis filters and series selection."""
+import pytest
+
 from tests.integration import test_document_explorer as fixtures
 from tests.integration.test_analysis_panel import page
 from tests.integration.test_income_view import seed_ordinary
@@ -29,7 +31,7 @@ def test_average_band_and_filters_keep_one_chart_and_original_table(tmp_path, mo
     assert len(app.dataframe) == 1
 
 
-def with_euros(e):
+def with_currency(e, currency="EUR"):
     from dataclasses import replace
 
     from src.canonical.serialization import canonical_sha256
@@ -38,17 +40,18 @@ def with_euros(e):
 
     fields = ('total_devengado', 'total_deducir', 'liquido_percibir', 'irpf_importe',
               'base_irpf', 'descuento_seguridad_social')
-    facts = [replace(f.fact, value=replace(f.fact.value, currency=CurrencyCode('EUR')))
+    facts = [replace(f.fact, value=replace(f.fact.value, currency=CurrencyCode(currency) if currency else None))
              if f.fact.fact_key.endswith(('.importe', *fields)) else f.fact for f in e.facts]
     return project_extraction(e.document_id, e.version_id, e.extraction_id, facts,
         extractor_name=e.extractor_name, extractor_revision=e.extractor_revision,
         content_hash=canonical_sha256({f.fact_key: f.value for f in facts}))
 
 
-def test_exact_gross_means_change_with_categories_and_denominators(tmp_path, monkeypatch):
+@pytest.mark.parametrize("currency", [None, "EUR", "USD"])
+def test_exact_gross_means_change_with_categories_and_denominators(tmp_path, monkeypatch, currency):
     from tests.unit.test_salary_reconstruction import payroll
 
-    e = with_euros(payroll())
+    e = with_currency(payroll(), currency)
     monkeypatch.setattr('tests.unit.test_salary_reconstruction.payroll', lambda: e)
     path = tmp_path / 'eur.sqlite'
     seed_ordinary(path)
@@ -70,10 +73,11 @@ def test_exact_gross_means_change_with_categories_and_denominators(tmp_path, mon
     assert app.metric[2].value == '4'
 
 
-def test_net_and_irpf_means_do_not_recalculate_original_net(tmp_path, monkeypatch):
+@pytest.mark.parametrize("currency", [None, "EUR", "USD"])
+def test_net_and_irpf_means_do_not_recalculate_original_net(tmp_path, monkeypatch, currency):
     from tests.unit.test_net_breakdown import net_fixture
 
-    e = with_euros(net_fixture()[1].extractions[0])
+    e = with_currency(net_fixture()[1].extractions[0], currency)
     monkeypatch.setattr('tests.unit.test_salary_reconstruction.payroll', lambda: e)
     path = tmp_path / 'net.sqlite'
     seed_ordinary(path)

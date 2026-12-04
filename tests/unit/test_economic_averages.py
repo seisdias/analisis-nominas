@@ -26,10 +26,10 @@ def test_positive_zero_missing_and_exact_denominator():
     assert available_mean([None]) is None
 
 
-def test_category_mean_counts_documents_not_months_and_excludes_invalid_units():
+def test_category_mean_counts_documents_not_months_regardless_of_unit_label():
     result = category_means(projection(), ('Variable',))['Variable']
     assert result is not None
-    assert result.numerator == 100 and result.divisor == 2
+    assert result.numerator == 1700 and result.divisor == 4
 
 
 def test_selection_uses_existing_subtotals_and_each_own_denominator():
@@ -37,7 +37,7 @@ def test_selection_uses_existing_subtotals_and_each_own_denominator():
     one = selected_mean(p, ('Variable',), p.select(('Variable',)))
     both = selected_mean(p, ('Variable', 'Prorrata extras'), p.select(('Variable', 'Prorrata extras')))
     assert one is not None and both is not None
-    assert one.display() == '50,00' and one.divisor == 2
+    assert one.display() == '425,00' and one.divisor == 4
     assert both.display() == '130,00' and both.divisor == 1
     assert selected_mean(p, (), p.select(())) is None
     proration = category_means(p, ('Prorrata extras',))['Prorrata extras']
@@ -61,7 +61,7 @@ def test_exact_mean_ignores_ambient_decimal_precision():
         assert result.display() == '61.728,40'
 
 
-def test_original_reference_requires_authorized_identity_and_explicit_currency():
+def test_original_reference_requires_authorized_identity_without_currency_filter():
     from src.canonical.values import CurrencyCode, ExactDecimal
     from src.economic_averages import reference_mean
 
@@ -72,7 +72,7 @@ def test_original_reference_requires_authorized_identity_and_explicit_currency()
             'blocked': value(99999, CurrencyCode('EUR'))}
     result = reference_mean(docs, {k: {} for k in ('a', 'b', 'c', 'd')}, 'gross')
     assert result is not None
-    assert result.display() == '50,00' and result.divisor == 2
+    assert result.display() == '350,00' and result.divisor == 4
     assert reference_mean(docs, {}, 'gross') is None
 
 
@@ -81,15 +81,22 @@ def test_percentages_have_separate_denominator_including_zero():
     assert mean is not None and mean.display() == '7,50'
 
 
-def test_currency_metadata_never_fills_missing_or_incompatible_components():
+def test_functional_unit_never_fills_missing_components():
     from src.canonical.values import CanonicalValue, CurrencyCode, ExactDecimal, ValueState
-    from src.gross_breakdown import explicit_currency
+    from src.monetary_policy import available_currency
 
     valid = CanonicalValue(state=ValueState.PRESENT, value=ExactDecimal(0, 0), currency=CurrencyCode('EUR'))
     unknown = CanonicalValue(state=ValueState.UNKNOWN, currency=CurrencyCode('EUR'))
     foreign = CanonicalValue(state=ValueState.PRESENT, value=ExactDecimal(1, 0), currency=CurrencyCode('USD'))
-    assert explicit_currency((valid,)) == 'EUR'
-    assert explicit_currency((valid, unknown)) is None
-    assert explicit_currency((valid, foreign)) is None
-    assert explicit_currency((valid, None)) is None
-    assert explicit_currency(()) is None
+    assert available_currency((valid,)) == 'EUR'
+    assert available_currency((valid, unknown)) is None
+    assert available_currency((valid, foreign)) == 'EUR'
+    assert available_currency((valid, None)) is None
+    assert available_currency(()) is None
+
+
+def test_partial_category_keeps_individual_amount_without_inventing_a_category_mean():
+    p = GrossProjection({}, {'a': {'Variable': Basket((Decimal('12'),), False, complete=False)}}, {'a': {}})
+    assert p.select(('Variable',)).cells['a']['Variable'] == '12,00'
+    assert category_means(p, ('Variable',))['Variable'] is None
+    assert selected_mean(p, ('Variable',), p.select(('Variable',))) is None

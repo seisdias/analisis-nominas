@@ -161,9 +161,6 @@ def project_components(documents: Sequence[AnalyticDocument], sources: Mapping[s
             if amount is None or amount.fact.value.state != ValueState.PRESENT or not isinstance(amount.fact.value.value, ExactDecimal):
                 omitted.add((identity, 'Concepto identificado sin importe disponible y fiable'))
                 continue
-            if amount.fact.value.currency is not None and amount.fact.value.currency.code != 'EUR':
-                omitted.add((identity, 'Concepto con divisa explícita incompatible con EUR'))
-                continue
             if (c.document_id, c.version_id, c.extraction_id) != (identity, extraction.version_id, extraction.extraction_id):
                 omitted.add((identity, 'Trazabilidad de ocurrencia incompatible'))
                 continue

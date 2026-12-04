@@ -255,7 +255,7 @@ def test_unknown_sign_contract_is_not_used(monkeypatch):
     assert all(d.calculated is None for d in diagnose_breakdown(e).diagnostics)
 
 
-def test_currency_conflict_not_repaired():
+def test_source_currency_preserved_with_functional_eur_sums():
     from src.canonical.values import CurrencyCode
 
     e = source()
@@ -274,8 +274,9 @@ def test_currency_conflict_not_repaired():
         extractor_revision=e.extractor_revision,
         content_hash=canonical_sha256({f.fact_key: f.value for f in fs}),
     )
-    assert "section.incompatible_units" in evaluate_completeness(e)[0].reasons
-    assert diagnose_breakdown(e).diagnostics[0].calculated is None
+    assert "section.incompatible_units" not in evaluate_completeness(e)[0].reasons
+    assert diagnose_breakdown(e).diagnostics[0].calculated is not None
+    assert next(f for f in e.facts if f.fact.fact_key == "nomina.total_devengado").fact.value.currency == CurrencyCode("USD")
 
 
 def test_scalar_duplicates_never_participate():
