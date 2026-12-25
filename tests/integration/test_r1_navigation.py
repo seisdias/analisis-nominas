@@ -12,7 +12,7 @@ def test_two_native_pages_and_clean_initial_analysis(database):
     app = AppTest.from_file(str(APP)).run(timeout=30)
     assert not app.exception
     assert app.title[0].value == 'Análisis de Nóminas'
-    assert not app.metric
+    assert [m.label for m in app.metric] == ['Bruto medio', 'Conceptos seleccionados · media', 'Nóminas con bruto comparable']
     assert app.text_input(key='panel_period').value == ''
     assert list(app.dataframe[0].value.columns) == ['Periodo', 'Empresa', 'Tipo', 'Bruto original']
     assert not app.code
@@ -83,7 +83,9 @@ def test_existing_document_selection_does_not_narrow_analysis(database):
     app.session_state['panel_document'] = app.session_state['panel_valid_ids'][0]
     app.run()
     assert len(app.dataframe[0].value) == 4
-    assert [m.label for m in app.metric] == ['Bruto', 'Deducciones', 'Neto']
+    assert [m.label for m in app.metric] == [
+        'Bruto medio', 'Conceptos seleccionados · media', 'Nóminas con bruto comparable',
+        'Bruto', 'Deducciones', 'Neto']
     assert not app.code
 
 

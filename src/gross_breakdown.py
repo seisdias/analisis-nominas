@@ -16,6 +16,7 @@ from src.income_evolution import (
     INDEPENDENT,
     IncomeProjection,
 )
+from src.monetary_policy import available_currency
 from src.salary_reconciliation import Status
 from src.salary_reconstruction import ExactAmount, Part
 
@@ -54,6 +55,8 @@ class Basket:
     amounts: tuple[Decimal, ...]
     additive: bool
     reason: str = ''
+    currency: str | None = None
+    complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -139,7 +142,7 @@ def project_gross(income: IncomeProjection,
             if isinstance(value, ExactDecimal):
                 amount = Decimal((int(value.coefficient < 0),
                                   tuple(map(int, str(abs(value.coefficient)))), -value.scale))
-                baskets[identity] = {CATEGORIES[3]: Basket((amount,), True)}
+                baskets[identity] = {CATEGORIES[3]: Basket((amount,), True, currency=available_currency((gross,)))}
             continue
         if not report:
             continue
@@ -159,5 +162,9 @@ def project_gross(income: IncomeProjection,
                 p.amount is not None and (f := p.source.source.get('importe')) is not None
                 and f.fact.fact_id in participant_ids for p in parts)
             baskets[identity][name] = Basket(tuple(p.amount for p in parts if p.amount is not None),
-                                             safe, '' if safe else report.earnings.reason)
+                                             safe, '' if safe else report.earnings.reason,
+                                             available_currency(tuple(
+                                                 f.fact.value if (f := p.source.source.get('importe')) else None
+                                                 for p in parts)),
+                                             complete=all(p.amount is not None for p in parts))
     return GrossProjection(references, baskets, contexts)

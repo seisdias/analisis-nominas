@@ -181,7 +181,7 @@ def test_incomplete_or_unreviewed_deductions_do_not_gain_additivity():
     assert not p.select((IRPF, SS)).subtotals and not p.calculated
 
 
-def test_incompatible_deduction_currency_is_not_plotted_as_euros():
+def test_deduction_currency_label_does_not_convert_or_block_euros():
     from src.canonical.values import CurrencyCode
 
     e = net_fixture()[1].extractions[0]
@@ -203,8 +203,8 @@ def test_incompatible_deduction_currency_is_not_plotted_as_euros():
         content_hash=canonical_sha256({f.fact_key: f.value for f in fs}),
     )
     p = project_extraction_result(e)
-    assert not p.tax_rows(percent=False)
-    assert not p.calculated and not p.select((IRPF, SS)).subtotals
+    assert [r["Importe"] for r in p.tax_rows(percent=False)] == [400]
+    assert list(p.select((IRPF, SS)).subtotals.values()) == [Decimal("500")]
 
 
 def test_real_zero_deduction_and_empty_selection():

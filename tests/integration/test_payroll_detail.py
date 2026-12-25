@@ -13,6 +13,10 @@ database = fixtures.database
 isolated_configuration = fixtures.isolated_configuration
 
 
+def sheet_metrics(app):
+    return [m for m in app.metric if m.label in ("Bruto", "Deducciones", "Neto")]
+
+
 def open_sheet(app, identity):
     app.selectbox(key="panel_open").select(identity).run()
     assert app.button(key="panel_open_button").label == "Ver nómina"
@@ -34,7 +38,7 @@ def test_dialog_keeps_filters_modes_and_selection(tmp_path, monkeypatch, mode):
     selected = app.multiselect[0].value if app.multiselect else None
     open_sheet(app, app.session_state["panel_valid_ids"][0])
     assert app.title[0].value == "Análisis de Nóminas"
-    assert [m.label for m in app.metric] == ["Bruto", "Deducciones", "Neto"]
+    assert [m.label for m in sheet_metrics(app)] == ["Bruto", "Deducciones", "Neto"]
     assert {
         "Identificación",
         "Resumen económico",
@@ -45,14 +49,14 @@ def test_dialog_keeps_filters_modes_and_selection(tmp_path, monkeypatch, mode):
     } <= {h.value for h in app.subheader}
     assert not app.code
     app.button(key="panel_sheet_close").click().run()
-    assert not app.exception and not app.metric
+    assert not app.exception and not sheet_metrics(app)
     assert app.selectbox(key="panel_company").value == "Empresa Uno"
     assert app.text_input(key="panel_period").value == "06/2025 – 07/2025"
     assert app.segmented_control(key="panel_mode").value == mode
     assert (app.multiselect[0].value if app.multiselect else None) == selected
     assert app.dataframe[0].value.equals(before)
     app.run()
-    assert not app.metric  # A persisted chart/table event must not reopen the sheet.
+    assert not sheet_metrics(app)  # A persisted chart/table event must not reopen the sheet.
 
 
 def test_row_opens_correct_sheet_and_secondary_documentary_detail(tmp_path, monkeypatch):
@@ -65,14 +69,14 @@ def test_row_opens_correct_sheet_and_secondary_documentary_detail(tmp_path, monk
     app.session_state[key] = {"selection": {"rows": [1], "columns": [], "cells": []}}
     app.run()
     assert not app.exception and app.session_state["panel_document"] == identity
-    assert app.title[0].value == "Análisis de Nóminas" and app.metric
-    assert app.metric[0].value == app.dataframe[0].value.iloc[1]["Bruto original"]
+    assert app.title[0].value == "Análisis de Nóminas" and sheet_metrics(app)
+    assert sheet_metrics(app)[0].value == app.dataframe[0].value.iloc[1]["Bruto original"]
     app.button(key="panel_document_details").click().run()
     app._page_hash = calc_hash("render_documents")
     assert any(h.value == "Ficha documental" for h in app.subheader)
     app.button(key="panel_back").click().run()
     app._page_hash = ""
-    assert not app.metric
+    assert not sheet_metrics(app)
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])
@@ -93,12 +97,12 @@ def test_chart_opens_only_unambiguous_document(tmp_path, monkeypatch, ambiguous)
     app._run(states)
     assert not app.exception
     if ambiguous:
-        assert not app.metric
+        assert not sheet_metrics(app)
         assert any("Selecciona una nómina" in i.value for i in app.info)
     else:
-        assert app.metric and app.session_state["panel_document"] == ids[0]
+        assert sheet_metrics(app) and app.session_state["panel_document"] == ids[0]
         app.button(key="panel_sheet_close").click().run()
-        assert not app.metric
+        assert not sheet_metrics(app)
 
 
 def test_native_dismiss_does_not_reopen_dialog(tmp_path, monkeypatch):
@@ -114,9 +118,9 @@ def test_native_dismiss_does_not_reopen_dialog(tmp_path, monkeypatch):
     event.id = dialogs[0].proto.dialog.id
     event.trigger_value = True
     app._run(states)
-    assert not app.exception and not app.metric
+    assert not app.exception and not sheet_metrics(app)
     app.run()
-    assert not app.metric and app.session_state["panel_document"] is None
+    assert not sheet_metrics(app) and app.session_state["panel_document"] is None
 
 
 def test_incomplete_payroll_preserves_visible_period_and_unknown_totals(database):
@@ -125,7 +129,7 @@ def test_incomplete_payroll_preserves_visible_period_and_unknown_totals(database
     period = app.dataframe[0].value.iloc[0]["Periodo"]
     open_sheet(app, app.session_state["panel_valid_ids"][0])
     assert not app.exception
-    assert [m.value for m in app.metric] == ["—", "—", "—"]
+    assert [m.value for m in sheet_metrics(app)] == ["—", "—", "—"]
     assert any(period in text.value for text in app.markdown)
     assert any("No se dispone de todos los conceptos" in message.value for message in app.info)
 
@@ -147,9 +151,9 @@ def test_discrepant_deductions_show_documented_total_and_signed_comparison(
     app.segmented_control(key="panel_mode").set_value("Neto").run()
     before = app.dataframe[0].value.copy()
     open_sheet(app, app.session_state["panel_valid_ids"][0])
-    assert app.metric[1].value == displayed
-    assert app.metric[0].value == before.iloc[0]["Bruto original"]
-    assert app.metric[2].value == before.iloc[0]["Neto documental"]
+    assert sheet_metrics(app)[1].value == displayed
+    assert sheet_metrics(app)[0].value == before.iloc[0]["Bruto original"]
+    assert sheet_metrics(app)[2].value == before.iloc[0]["Neto documental"]
     comparison = next(d.value for d in app.dataframe if "Conceptos identificados" in d.value)
     assert comparison.iloc[0].to_dict() == {
         "Conceptos identificados": "520,00", "Diferencia": difference,

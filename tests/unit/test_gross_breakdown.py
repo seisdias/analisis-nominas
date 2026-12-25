@@ -177,10 +177,9 @@ def test_currency_contract_is_reused_without_inference(currency):
         content_hash=canonical_sha256({f.fact_key:f.value for f in facts}))
     s = replace(s, extractions=(e,))
     p = project_gross(project_income((d,), {d.document_id:s}, {}, [g]))
-    assert bool(p.select(CATEGORIES[:2]).subtotals) == (currency=='EUR')
-    if currency=='mixed':
-        assert CATEGORIES[0] in p.available
-        assert p.select(CATEGORIES[:2]).diagnostics
+    assert list(p.select(CATEGORIES[:2]).subtotals.values()) == [Decimal('2500')]
+    assert CATEGORIES[0] in p.available
+    assert not p.select(CATEGORIES[:2]).diagnostics
 
 
 def test_category_keeps_individuals_when_group_is_incomplete():

@@ -36,7 +36,7 @@ def test_history_month_detail_back_and_stale_selection(database):
     app = page()
     assert not app.exception
     assert app.title[0].value == 'Análisis de Nóminas'
-    assert not app.metric
+    assert [m.label for m in app.metric] == ['Bruto medio', 'Conceptos seleccionados · media', 'Nóminas con bruto comparable']
     app.text_input(key='panel_period').set_value('03/2024').run()
     assert len(app.dataframe[0].value) == 1
     identity = app.session_state['panel_valid_ids'][0]

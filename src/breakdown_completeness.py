@@ -13,6 +13,7 @@ from enum import StrEnum
 from src.canonical.serialization import canonical_sha256
 from src.canonical.values import ExactDecimal, ValueState
 from src.document_concepts import ExtractionConcepts, FactEvidence, project_extraction
+from src.monetary_policy import analysis_currency
 from src.salary_reconciliation import Diagnostic, ReconciliationContract, reconcile
 
 
@@ -273,7 +274,7 @@ def evaluate_completeness(e: ExtractionConcepts) -> tuple[CompletenessEvaluation
                 for f in checked
             ):
                 reasons.append("section.value_unusable")
-            units = {f.fact.value.currency.code if f.fact.value.currency else None for f in checked}
+            units = {analysis_currency(f.fact.value.currency) for f in checked}
             if len(units) > 1:
                 reasons.append("section.incompatible_units")
             if not reasons:

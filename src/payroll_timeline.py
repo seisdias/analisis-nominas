@@ -16,7 +16,7 @@ from src.canonical.values import ValueState
 from src.canonical_inspection import InspectionError, open_inspector
 from src.cli_config import ConfigurationError, load_config
 from src.component_view import TOTALS_DESCRIPTION, component_restrictions, render_components
-from src.document_explorer import PRESENTATION_CURRENCY, STATUS_LABELS, format_amount
+from src.document_explorer import STATUS_LABELS, format_amount
 from src.gui_presentation import format_period, friendly_timeline_rows, short_id
 
 START_YEAR = 2006
@@ -162,12 +162,10 @@ def prepare_timeline(records: list[dict[str, Any]], *, years: tuple[int, int],
             continue
         key = (row['company_text'], row['year'], row['month'])
         value = row['value']
-        currency = value.get('currency')
         reason = ('Revisión pendiente: restricción de presentación'
                   if key in withheld_periods or row['document_id'] in withheld_document_ids else
                   'Periodo ambiguo: documentos o candidatos múltiples' if key in ambiguous else
                   'Empresa o periodo incompleto' if any(v is None for v in key) else
-                  'Divisa incompatible con EUR' if currency is not None and currency.code != PRESENTATION_CURRENCY else
                   'Sin importe certificado' if value['status'] != 'certified' or value.get('amount') is None else
                   'Representado')
         interval = intervals.get(row['document_id'])
@@ -391,8 +389,6 @@ def render_timeline() -> None:
                 'No modifican la clasificación ni la evidencia; los periodos afectados permanecen en la tabla.')
     if result.ambiguous_periods:
         st.warning(f'{result.ambiguous_periods} periodos de empresa ambiguos o pendientes: consulta sus registros individuales en la tabla.')
-    if any('Inconsistencia de divisa' in r['Importe'] for r in result.table):
-        st.warning('Hay divisas incompatibles con EUR. Sus valores no se convierten ni se dibujan como euros.')
     if any('incompleto' in r['Representación'] for r in result.table):
         st.info('Los documentos con empresa o periodo incompleto permanecen en la tabla, aunque no puedan ubicarse en la gráfica.')
     averages = category_average(full.points, records, classified=True) if show_average else []
@@ -406,7 +402,7 @@ def render_timeline() -> None:
                    'No constituye salario certificado. No equivale a una retribución mensual prorrateada.')
         st.info(f'{len(averages)} puntos de media móvil disponibles. Se requieren 12 meses consecutivos válidos '
                 'de la misma empresa y serie dentro del intervalo seleccionado. Se omiten ventanas con huecos, '
-                'ambigüedades, meses multipago, importes no certificados o divisas incompatibles. Los registros con contexto '
+                'ambigüedades, meses multipago, importes no certificados . Los registros con contexto '
                 'incompleto bloquean las ventanas a las que podrían pertenecer.')
     if result.points:
         end = f'{years[1]:04d}-{latest[1] if years[1] == latest[0] else 12:02d}-01'

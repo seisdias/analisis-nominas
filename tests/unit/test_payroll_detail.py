@@ -93,7 +93,7 @@ def test_deduction_total_does_not_convert_currency():
         content_hash=canonical_sha256({f.fact_key: f.value for f in facts}),
     )
     sheet = detail(d, replace(s, extractions=(e,)), totals)
-    assert sheet.deductions == "—" and not sheet.bridge
+    assert sheet.deductions == "520,00" and sheet.bridge
 
 
 def test_independent_extra_bonus_and_settlement_keep_their_own_totals():

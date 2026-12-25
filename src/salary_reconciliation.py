@@ -7,6 +7,7 @@ from enum import StrEnum
 from src.canonical.values import ExactDecimal, ValueState
 from src.document_concepts import ExtractionConcepts, FactEvidence, project_extraction
 from src.economic_classification import Knowledge
+from src.monetary_policy import analysis_currency
 
 
 class Status(StrEnum):
@@ -175,7 +176,7 @@ def reconcile(
             for f in checked
         )
         currencies = {
-            f.fact.value.currency.code if f.fact.value.currency else None for f in checked
+            analysis_currency(f.fact.value.currency) for f in checked
         }
         if (
             bad_scope
