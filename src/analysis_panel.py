@@ -9,7 +9,7 @@ import streamlit as st
 
 from src import net_breakdown as net_view
 from src.analysis_context import AnalysisContext, ContextFilters, build_context, parse_period
-from src.analytic_dataset import read_analytic_dataset
+from src.analytic_dataset import DocumentCategory, read_analytic_dataset
 from src.annual_view import render_annual
 from src.canonical.values import CanonicalValue, ValueState
 from src.canonical_inspection import InspectionError, open_inspector
@@ -36,6 +36,7 @@ from src.gui_presentation import (
 )
 from src.income_evolution import IncomeProjection
 from src.income_view import income_chart, load_income, render_income
+from src.payroll_changes import Change, Observation, compare, observations
 from src.payroll_detail import PayrollDetail, build_detail, render_detail, verified_pdf
 from src.payroll_timeline import Timeline, classified_timeline, reset_categories
 from src.salary_reconstruction import ExactAmount
@@ -233,6 +234,51 @@ def _average_band(
                 st.caption(f'{name}: {display(value)} · {denominator(value)}')
 
 
+def _period(row: Observation) -> str:
+    year, month = divmod(row.month, 12)
+    return f'{month + 1:02}/{year}'
+
+
+def _change_row(change: Change, companies: bool) -> dict[str, str]:
+    old, new = change.before, change.after
+    rate = new.label == net_view.RATE
+    unit = ' %' if rate else ' €'
+    delta = ('+' if change.delta > 0 else '') + ExactAmount(change.delta).display()
+    pct = change.percent
+    return {
+        'Fecha': f'{_period(old)} → {_period(new)}',
+        **({'Empresa': new.company} if companies else {}),
+        'Concepto': 'Cambio de retención' if rate else new.label,
+        'Antes': ExactAmount(old.value).display() + unit,
+        'Después': ExactAmount(new.value).display() + unit,
+        'Variación': delta + (' p. p.' if rate else ' €'),
+        'Variación %': '—' if pct is None else ('+' if pct > 0 else '') + ExactAmount(pct).display() + ' %',
+        'Tipo de cambio': change.kind,
+    }
+
+
+def _show_changes(changes: list[Change]) -> None:
+    with st.expander(f'Cambios de retribución · {len(changes)}'):
+        if not changes:
+            st.caption('Sin cambios entre meses ordinarios consecutivos comparables.')
+            return
+        st.caption('Persistente: dos meses al nivel anterior y dos al nuevo. Puntual: vuelve '
+                   'al valor anterior al mes siguiente. Un cambio de bruto o neto no acredita '
+                   'una subida salarial. Las retenciones se comparan en puntos porcentuales.')
+        companies = len({c.after.company for c in changes}) > 1
+        rows = [_change_row(c, companies) for c in changes]
+        st.table(rows, hide_index=True, height=min(320, 40 + 36 * len(rows)))
+        index = st.selectbox('Consultar cambio', range(len(rows)), index=None,
+            format_func=lambda i: ' · '.join([rows[i]['Fecha'], changes[i].after.company,
+                                              rows[i]['Concepto']]))
+        if index is not None:
+            change = changes[index]
+            with st.container(horizontal=True):
+                for source in (change.before, change.after):
+                    st.button('Ver nómina ' + _period(source), on_click=_open_document,
+                              args=(source.identity,))
+
+
 def render_panel() -> None:
     st.title('Análisis de Nóminas')
     st.caption('Evolución y composición de tu retribución')
@@ -276,6 +322,7 @@ def render_panel() -> None:
     selection = GrossSelection([], {}, {}, {})
     selected_series: tuple[str, ...] = ()
     columns: tuple[str, ...] = ()
+    percent = False
     incomplete_net = False
     labels: tuple[str, ...] = LABELS
     value_title = 'Importe (€)'
@@ -322,8 +369,22 @@ def render_panel() -> None:
             _average_band(snapshot, len(context.documents), str(mode), gross, net,
                           selected_series, selection,
                           percent=mode == 'IRPF' and value_title == 'Retención (%)')
+            engine = gross if gross else net.engine if net else None
+            changes = []
+            if engine:
+                series = (net_view.IRPF,) if mode == 'IRPF' else selected_series
+                samples = observations([d.document for d in context.documents], snapshot.documents,
+                                       income, engine, series, net, percent, mode == 'IRPF')
+                changes = compare(samples)
+                _show_changes(changes)
         if selection.rows:
-            visible = selection.rows
+            marks = {(c.after.identity, c.after.label): c.kind for c in changes}
+            events = {d.document_id: CATEGORIES[d.document.category] for d in context.documents
+                      if d.document.category in (DocumentCategory.EXTRA, DocumentCategory.VARIABLE_BONUS,
+                                                 DocumentCategory.ARREARS_ADJUSTMENT)}
+            visible = [dict(r, Cambio=marks.get((r['Documento'], r['Componente']),
+                                               events.get(r['Documento'], '—')))
+                       for r in selection.rows]
             bounds = period or (context.months[0], context.months[-1])
             dates = tuple(f'{year:04d}-{month:02d}-01' for year, month in bounds)
             chart_event = st.altair_chart(income_chart(visible, technical=False,
