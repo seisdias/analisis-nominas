@@ -40,3 +40,34 @@ líneas y coordina filtros, eventos, proyecciones y diálogo. Eso aumenta el rie
 de perder el contexto al modificar widgets. Extraer en una entrega separada
 el tratamiento de eventos de gráfica y tabla bajo las pruebas de navegación.
 R.4b mantiene la coordinación existente para evitar una migración de estado.
+
+## R.5a · comparación mensual
+
+En Análisis, **Analizar → Mensual** sustituye el contenido de la gráfica y la
+tabla. Elegir todas las empresas permite contrastar filas del mismo mes o de
+periodos distintos. Bruto, Neto e IRPF conservan sus medias y cambios por nómina.
+
+El adaptador puro `monthly_comparison.monthly` recibe documentos y puntos de
+las proyecciones existentes. Agrupa por periodo y empresa documental, conserva
+las identidades para abrir fichas y devuelve celdas y puntos juntos. Puede
+probarse con entradas sintéticas, sin Streamlit, consultas ni acceso a PDF.
+La función `_monthly_view` de `analysis_panel` se ocupa de la presentación y la
+selección. La ficha y sus reglas de apertura son comunes a los cuatro modos.
+
+- El bruto y el neto ordinarios pertenecen a la nómina ordinaria. Base y
+  complementos son componentes identificados, sin garantía de fijo completo.
+  El subtotal ordinario parcial se toma de la proyección previa, sin restar
+  extraordinarias del bruto. Prorratas, extras incluidas, variable y atrasos
+  conservan su importe y su categoría.
+- Cada pago independiente aporta su bruto una vez. Los puntos medios separan
+  valores individuales sin sumarlos. Nunca se suman un bruto y sus componentes.
+- El bruto del mes documentado copia el bruto disponible del único documento.
+  Los puntos de la línea temporal autorizan mostrar pagos distintos, pero no
+  acreditan por sí mismos su aditividad. Con varios documentos no se ofrece
+  un total conjunto. Un mes sin documento no genera fila.
+- Deuda acotada de prioridad media: para admitir sumas multipago se necesitaría
+  exponer en esta proyección la autorización de suma y las relaciones de todos
+  los participantes. No se infiere la compatibilidad por fecha o tipo.
+
+Las pruebas paralelas `tests/unit/test_monthly_comparison.py` y
+`tests/integration/test_monthly_comparison.py` cubren agrupación y navegación.
