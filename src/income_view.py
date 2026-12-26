@@ -87,6 +87,7 @@ def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
     if not technical:
         names = analysis_labels if analysis_labels is not None else ANALYSIS_LABELS
         prepared = [dict(Fecha=r['Fecha'], Empresa=r['Empresa'], Documento=r['Documento'],
+                         Cambio=r.get('Cambio', '—'),
                          Importe=r['Importe'], **{'Importe exacto': r['Importe exacto'],
                          'Periodo': r['Periodo del documento'], 'Dato': names[r['Componente']]})
                     for r in sorted(rows, key=lambda r: r['Fecha'])]
@@ -150,7 +151,8 @@ def income_chart(rows: list[dict[str, Any]], *, technical: bool = True,
         shape=alt.Shape('Empresa:N', title='Empresa',
             legend=alt.Legend(orient='right', labelLimit=240)
             if len({r['Empresa'] for r in prepared}) > 1 else None),
-        tooltip=[alt.Tooltip('Periodo:N'), alt.Tooltip('Empresa:N'),
+        size=alt.condition(alt.datum.Cambio != '—', alt.value(155), alt.value(90)),
+        tooltip=[alt.Tooltip('Periodo:N'), alt.Tooltip('Empresa:N'), alt.Tooltip('Cambio:N'),
                  alt.Tooltip('Dato:N', title='Serie'), alt.Tooltip('Importe exacto:N', title='Importe')],
     ).properties(height=360)
 
