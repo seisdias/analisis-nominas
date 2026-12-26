@@ -99,6 +99,7 @@ def observations(
     net: NetProjection | None, rate: bool, tax_only: bool = False,
 ) -> list[Observation]:
     """Adapt the current selection only. Independent payments never supply ordinary months."""
+    eligible_categories = engine.categories if engine.reference_label == NET else CATEGORIES[:3]
     ordinary = [d for d in docs if d.category == DocumentCategory.ORDINARY]
     counts = Counter((d.company_text, d.documentary_period) for d in ordinary)
     result = []
@@ -136,5 +137,5 @@ def observations(
             members = _members(income, identity, name) if name in CATEGORIES[:2] else ()
             if members is not None:
                 result.append(Observation(identity, company, month, name, _sum(basket.amounts),
-                                          members, basket.additive and name in CATEGORIES[:3]))
+                                          members, basket.additive and name in eligible_categories))
     return result

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from src.net_breakdown import RATE
+from src.net_breakdown import DEDUCTIONS, IRPF, RATE
 from src.payroll_changes import Observation, compare
 
 
@@ -65,4 +65,41 @@ def test_partial_or_overlapping_evidence_blocks_persistence():
     from dataclasses import replace
     rows = series([1,1,2,2],"Complementos")
     rows[0] = replace(rows[0], eligible=False)
+    assert compare(rows)[0].kind == "Sin continuidad suficiente"
+
+
+def deduction_window(label, *, additive=True):
+    from dataclasses import replace
+
+    from src.gross_breakdown import Basket
+    from src.income_evolution import IncomeProjection
+    from src.payroll_changes import observations
+    from tests.unit.test_net_breakdown import net_fixture, result
+
+    doc = net_fixture()[0]
+    docs = [replace(doc, document_id=str(i), documentary_period=(2025, i + 1))
+            for i in range(4)]
+    values = [Decimal(v) for v in (15, 15, 17, 17)]
+    net = result()
+    engine = replace(net.engine, references={}, baskets={
+        str(i): {label: Basket((v,), additive)} for i, v in enumerate(values)
+    })
+    net = replace(net, engine=engine, taxes={str(i): {RATE: v} for i, v in enumerate(values)})
+    return observations(docs, {}, IncomeProjection([], ()), engine, (label,), net,
+                        label == RATE, tax_only=label in (RATE, IRPF))
+
+
+@pytest.mark.parametrize("label", [*DEDUCTIONS, RATE])
+def test_persistent_deductions_and_reported_rate(label):
+    rows = deduction_window(label)
+    change, = compare(rows)
+    assert change.kind == "Persistente" and change.delta == 2
+    assert (change.percent is None) == (label == RATE)
+    assert compare(rows[1:])[0].kind == "Sin continuidad suficiente"
+    assert not compare([rows[0], *rows[2:]])
+
+
+def test_nonadditive_tax_remains_visible_without_persistence():
+    rows = deduction_window(IRPF, additive=False)
+    assert len(rows) == 4 and not any(row.eligible for row in rows)
     assert compare(rows)[0].kind == "Sin continuidad suficiente"
