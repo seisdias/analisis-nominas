@@ -34,8 +34,10 @@ from src.gui_presentation import (
     format_period,
     short_id,
 )
-from src.income_evolution import IncomeProjection
+from src.income_evolution import ORDINARY, IncomeProjection
 from src.income_view import income_chart, load_income, render_income
+from src.monthly_comparison import LABELS as MONTH_LABELS
+from src.monthly_comparison import monthly
 from src.payroll_changes import Change, Observation, compare, observations
 from src.payroll_detail import PayrollDetail, build_detail, render_detail, verified_pdf
 from src.payroll_timeline import Timeline, classified_timeline, reset_categories
@@ -279,6 +281,75 @@ def _show_changes(changes: list[Change]) -> None:
                               args=(source.identity,))
 
 
+def _monthly_view(context: AnalysisContext, income: IncomeProjection, gross: GrossProjection,
+                  net: net_view.NetProjection, key: str) -> None:
+    """Replace the main chart and table with month groups, keeping source identities private."""
+    docs = [r.document for r in context.documents]
+    points = [*gross.select(gross.available).rows, *net.engine.references.values(),
+              *(p for p in income.rows if p['Componente'] == ORDINARY)]
+    months = monthly(docs, points)
+    if not months:
+        st.info('No hay nóminas con empresa y mes identificados.')
+        return
+    st.caption('Una fila por empresa y mes, en euros. El ordinario identificado es parcial: '
+               'excluye extras, prorratas, variable y atrasos. Base y complementos no prueban '
+               'un salario fijo completo. El bruto ordinario ya incluye sus partidas.')
+    visible = [p for m in months for p in m.points]
+    available = {p['Componente'] for p in visible}
+    labels = {name: name for name in MONTH_LABELS if name in available}
+    if visible:
+        event = st.altair_chart(income_chart(visible, technical=False, analysis_labels=labels),
+            width='stretch', key='panel_chart_monthly' + key, on_select='rerun', selection_mode='nomina')
+        ids = {p.get('Documento') for p in event.selection.get('nomina', [])}
+        if len(ids) == 1 and ids <= {d.document_id for d in docs}:
+            _open_document(next(iter(ids)))
+        elif ids:
+            st.info('Selecciona el mes y la nómina en la tabla.')
+    else:
+        st.info('Sin importes disponibles para la gráfica.')
+    st.subheader('Comparación mensual')
+    st.caption('Los pagos independientes son brutos. El punto medio separa importes sin sumarlos. '
+               'Con varios documentos el total queda sin calcular. Selecciona una fila para ver sus nóminas.')
+    table = [{k: v for k, v in m.cells.items() if k not in MONTH_LABELS or k in available}
+             for m in months]
+    result = st.dataframe(table, hide_index=True, width='stretch', on_select='rerun',
+                          selection_mode='single-row', key='panel_table_monthly' + key)
+    if result.selection.rows:
+        index = result.selection.rows[0]
+        if 0 <= index < len(months):
+            _month_sources(months[index].sources, context)
+
+
+def _month_sources(sources: tuple[str, ...], context: AnalysisContext) -> None:
+    """Require explicit choice when more than one document belongs to a month."""
+    if len(sources) == 1:
+        _open_document(sources[0])
+        return
+    kinds = {r.document_id: CATEGORIES[r.document.category] for r in context.documents}
+    with st.container(horizontal=True):
+        for i, identity in enumerate(sources, 1):
+            st.button(f'Ver nómina {i} · {kinds[identity]}', on_click=_open_document, args=(identity,))
+
+
+def _selected_sheet(context: AnalysisContext, config: Configuration, income: IncomeProjection,
+                    gross: GrossProjection | None, net: net_view.NetProjection | None,
+                    timeline: Timeline, snapshot: PanelSnapshot) -> None:
+    by_id = {r.document_id: r for r in context.documents}
+    opened_identity = st.session_state.get('panel_document')
+    if opened_identity in by_id:
+        documents = [d.document for d in context.documents]
+        gross = gross if gross is not None else project_gross(income, documents)
+        net = net if net is not None else net_view.project_net(income, documents, timeline.points)
+        record = by_id[opened_identity]
+        original = _economic_rows(snapshot, context)[tuple(by_id).index(opened_identity)]
+        detail = build_detail(record.document, original['Bruto'], original['Neto'], income, gross, net)
+        detail = replace(detail, period=original['Periodo'])
+        extraction = income.extractions.get(opened_identity)
+        version = extraction.version_id if extraction else (
+            record.document.provenance[0].version_id if len(record.document.provenance) == 1 else None)
+        _payroll_dialog(record, detail, config, version)
+
+
 def render_panel() -> None:
     st.title('Análisis de Nóminas')
     st.caption('Evolución y composición de tu retribución')
@@ -326,7 +397,7 @@ def render_panel() -> None:
     incomplete_net = False
     labels: tuple[str, ...] = LABELS
     value_title = 'Importe (€)'
-    mode = st.segmented_control('Analizar', ('Bruto', 'Neto', 'IRPF'), default='Bruto',
+    mode = st.segmented_control('Analizar', ('Bruto', 'Neto', 'IRPF', 'Mensual'), default='Bruto',
         required=True, key='panel_mode', persist_state='session')
     if mode == 'Neto':
         columns = (net_view.NET,)
@@ -336,6 +407,13 @@ def render_panel() -> None:
     try:
         income = load_income(config.database, [d.document for d in context.documents],
                              component_restrictions(timeline.table), timeline.points)
+        if mode == 'Mensual':
+            docs = [r.document for r in context.documents]
+            gross = project_gross(income, docs)
+            net = net_view.project_net(income, docs, timeline.points)
+            _monthly_view(context, income, gross, net, selection_key)
+            _selected_sheet(context, config, income, gross, net, timeline, snapshot)
+            return
         if mode == 'Bruto':
             gross = project_gross(income, [d.document for d in context.documents])
             st.caption('Vista: Bruto')
@@ -409,7 +487,6 @@ def render_panel() -> None:
     if incomplete_net:
         st.info('Desglose incompleto')
     rows = _economic_rows(snapshot, context)
-    originals = {identity: dict(row) for identity, row in zip(by_id, rows, strict=True)}
     multiple_companies = len({d.company for d in context.documents}) > 1
     for identity, row in zip(by_id, rows, strict=True):
         original_gross = row.pop('Bruto')
@@ -440,19 +517,7 @@ def render_panel() -> None:
         key='panel_open', index=None, placeholder='Selecciona una nómina')
     if selected and st.button('Ver nómina', key='panel_open_button'):
         _open_document(selected)
-    opened_identity = st.session_state.get('panel_document')
-    if opened_identity in by_id:
-        documents = [d.document for d in context.documents]
-        gross = gross if gross is not None else project_gross(income, documents)
-        net = net if net is not None else net_view.project_net(income, documents, timeline.points)
-        record = by_id[opened_identity]
-        original = originals[opened_identity]
-        detail = build_detail(record.document, original['Bruto'], original['Neto'], income, gross, net)
-        detail = replace(detail, period=original['Periodo'])
-        extraction = income.extractions.get(opened_identity)
-        version = extraction.version_id if extraction else (
-            record.document.provenance[0].version_id if len(record.document.provenance) == 1 else None)
-        _payroll_dialog(record, detail, config, version)
+    _selected_sheet(context, config, income, gross, net, timeline, snapshot)
 
 
 def render_documents() -> None:
